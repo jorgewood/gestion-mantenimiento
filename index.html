@@ -898,7 +898,8 @@ async function cargarDatosIniciales() {
   document.getElementById('nombreMantenimiento').value = nombreResponsableMantenimiento;
   document.getElementById('nombreRedes').value = nombreResponsableRedes;
   mostrarLogo();
-
+}
+  
 function pedirPermisoNotificaciones() {
   if (("Notification" in window) && Notification.permission !== "granted" && Notification.permission !== "denied") Notification.requestPermission();
 }
