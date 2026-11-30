@@ -82,7 +82,6 @@
     .firma-fecha { font-size: 11px; color: #555; }
     .pie-pagina { display: flex; justify-content: space-between; font-size: 11px; color: #777; margin-top: 18px; border-top: 1px solid #ddd; padding-top: 8px; }
 
-    /* Desplegable de departamentos */
     .depto-dropdown { position: relative; }
     .depto-menu { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 30; padding: 8px; margin-top: 4px; }
   </style>
@@ -158,11 +157,10 @@
         </div>
         <div>
           <label class="font-semibold text-sm">Fecha de solicitud</label>
-          <input type="date" id="fechaSolicitud" class="w-full border rounded px-3 py-2">
+          <input type="date" id="fechaSolicitud" class="w-full border rounded px-3 py-2" min="">
         </div>
       </div>
 
-      <!-- 🆕 Desplegable de Departamentos -->
       <div class="mb-3 depto-dropdown">
         <label class="font-semibold text-sm">Departamentos involucrados</label>
         <button type="button" onclick="toggleDeptoMenu()" class="w-full border rounded px-3 py-2 text-left flex justify-between items-center bg-white">
@@ -245,7 +243,6 @@
     <div id="listaProyectos" class="space-y-3"></div>
   </section>
 
-  <!-- 🆕 Bandeja Redes -->
   <section id="bandejaRedes" class="hidden">
     <h2 class="text-xl font-bold mb-3 text-colegio-cyan">🌐 Bandeja de Redes</h2>
     <div class="flex gap-2 mb-3">
@@ -706,7 +703,6 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('.relative')) document.querySelectorAll('nav .absolute').forEach(el => el.classList.add('hidden'));
 });
 
-// 🆕 Desplegable de departamentos
 function toggleDeptoMenu() {
   const menu = document.getElementById('deptoMenu');
   menu.classList.toggle('hidden');
@@ -872,9 +868,6 @@ function aplicarPermisosUI() {
   });
 }
 
-// ============================================================
-// RECUPERAR SESIÓN
-// ============================================================
 async function recuperarSesion() {
   const guardado = localStorage.getItem('usuarioActivo');
   if (guardado) {
@@ -899,7 +892,7 @@ async function cargarDatosIniciales() {
   document.getElementById('nombreRedes').value = nombreResponsableRedes;
   mostrarLogo();
 }
-  
+
 function pedirPermisoNotificaciones() {
   if (("Notification" in window) && Notification.permission !== "granted" && Notification.permission !== "denied") Notification.requestPermission();
 }
@@ -960,7 +953,11 @@ function nuevaSolicitud() {
   mostrarSeccion('nuevaSolicitud');
   document.getElementById('nombreSolicitante').value = usuarioActivo?.nombre || '';
   const campoFecha = document.getElementById('fechaSolicitud');
-  if (campoFecha) campoFecha.value = new Date().toISOString().split('T')[0];
+  if (campoFecha) {
+    const hoy = new Date().toISOString().split('T')[0];
+    campoFecha.value = hoy;
+    campoFecha.min = hoy;
+  }
   actualizarTextoBoton();
   document.getElementById('nuevaSolicitud').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -997,7 +994,7 @@ function mostrarCamposEvento() {
 }
 
 // ============================================================
-// GUARDAR SOLICITUD
+// GUARDAR SOLICITUD (con validación de fecha al crear)
 // ============================================================
 async function guardarSolicitud() {
   const idEditar = parseInt(document.getElementById('idEditarSol').value);
@@ -1019,6 +1016,16 @@ async function guardarSolicitud() {
   if (!datos.descripcion || !datos.fechaSolicitud) { alert('⚠️ Completa la descripción y la fecha'); return; }
   if (tipo === 'evento' && (!datos.nombreEvento || !datos.fechaEvento || !datos.lugarEvento)) { alert('⚠️ Completa datos del evento'); return; }
   if (departamentos.length === 0) { alert('⚠️ Selecciona al menos un departamento involucrado'); return; }
+
+  // 🆕 Validar fecha pasada SOLO al crear (no al editar)
+  if (idEditar === 0) {
+    const hoy = new Date().toISOString().split('T')[0];
+    if (datos.fechaSolicitud < hoy) {
+      alert('⚠️ No se puede crear una solicitud con fecha anterior a hoy.\n\nFecha seleccionada: ' + datos.fechaSolicitud + '\nFecha mínima permitida: ' + hoy);
+      return;
+    }
+  }
+
   const p = usuarioActivo.permisos || [];
   const puedeAutoAprobar = p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes');
   try {
@@ -1081,6 +1088,9 @@ function cambiarTabRedes(tipo) {
   cargarBandejaRedes();
 }
 
+// ============================================================
+// MIS SOLICITUDES (Cambio 1: supervisores pueden modificar sus propias solicitudes)
+// ============================================================
 function cargarMisSolicitudes() {
   const lista = document.getElementById('listaMisSolicitudes');
   lista.innerHTML = '';
@@ -1099,6 +1109,11 @@ function cargarMisSolicitudes() {
   });
   if (mis.length === 0) { lista.innerHTML = '<p class="text-gray-500">No tienes solicitudes registradas con estos filtros.</p>'; return; }
 
+  // 🆕 El supervisor de Proyectos puede modificar sus propias solicitudes
+  //    sin necesidad de que la cuenta maestra las desbloquee.
+  const p = usuarioActivo.permisos || [];
+  const esSupervisorProyectos = p.includes('proyectos');
+
   mis.forEach(s => {
     let est = '', claseExtra = '', badge = '';
     if (s.estado === 'DESBLOQUEADA') { est = '🔓 Desbloqueada'; claseExtra = 'estado-desbloqueado'; badge = '<span class="badge-desbloqueado">🔓 DESBLOQUEADA</span>'; }
@@ -1109,9 +1124,21 @@ function cargarMisSolicitudes() {
     else if (s.estado === 'EVENTO_CONCLUIDO') { est = '✅ Concluida'; }
     else if (s.estado === 'RECHAZADA') est = '🔴 Rechazada';
 
+    // 🆕 Mostrar botón modificar según el rol
     let botonModificar = '';
-    if (s.estado !== 'RECHAZADA' && s.estado !== 'APROBADA' && !esConcluida(s.estado)) botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
-    else if (s.estado === 'DESBLOQUEADA') botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
+    if (esSupervisorProyectos) {
+      // El supervisor puede modificar sus propias solicitudes en cualquier estado (excepto RECHAZADA)
+      if (s.estado !== 'RECHAZADA') {
+        botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
+      }
+    } else {
+      // Operador / otros: solo puede modificar si NO está aprobada ni concluida
+      if (s.estado !== 'RECHAZADA' && s.estado !== 'APROBADA' && !esConcluida(s.estado)) {
+        botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
+      } else if (s.estado === 'DESBLOQUEADA') {
+        botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
+      }
+    }
 
     lista.innerHTML += `
       <div class="border rounded-lg p-4 bg-white shadow-sm ${claseExtra}">
@@ -1189,7 +1216,11 @@ function cargarBandejaProyectos() {
       botones += `<button onclick="autorizar(${s.id})" class="bg-colegio-verde text-white px-4 py-2 rounded">✅ Autorizar</button>`;
       botones += `<button onclick="rechazar(${s.id})" class="bg-colegio-rojo text-white px-4 py-2 rounded">❌ Rechazar</button>`;
     }
-    if (s.estado === 'APROBADA' || esConcluida(s.estado)) botones += `<button onclick="desbloquearSolicitud(${s.id})" class="bg-colegio-morado text-white px-4 py-2 rounded">🔓 Desbloquear</button>`;
+    // 🆕 Solo la cuenta maestra puede desbloquear desde Proyectos.
+    //    El supervisor NO necesita desbloquear: él autoriza y modifica sus propias solicitudes desde "Mis Solicitudes".
+    if (esCuentaMaestra() && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
+      botones += `<button onclick="desbloquearSolicitud(${s.id})" class="bg-colegio-morado text-white px-4 py-2 rounded">🔓 Desbloquear</button>`;
+    }
     if (s.estado === 'DESBLOQUEADA') botones += `<button onclick="bloquearSolicitud(${s.id})" class="btn-bloquear">🔒 Bloquear</button>`;
     const puedeModificar = (s.estado !== 'APROBADA' && !esConcluida(s.estado)) || s.estado === 'DESBLOQUEADA';
     if (puedeModificar) {
@@ -1199,8 +1230,8 @@ function cargarBandejaProyectos() {
     }
     botones += `<button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded">🖨️ Imprimir</button>`;
 
-    if (numeroWhatsAppRedes && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
-      botones += `<button onclick="enviarWhatsAppRedes(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
+    if (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
+      botones += `<button onclick="enviarWhatsApp(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
     }
 
     lista.innerHTML += `
@@ -1228,7 +1259,7 @@ function limpiarFiltrosProyectos() {
 }
 
 // ============================================================
-// BANDEJA REDES
+// BANDEJA REDES (Cambio 2: quitar Autorizar/Rechazar, agregar Concluir)
 // ============================================================
 function cargarBandejaRedes() {
   const lista = document.getElementById('listaRedes');
@@ -1241,7 +1272,6 @@ function cargarBandejaRedes() {
   const fEstado = document.getElementById('filtroRedesEstado').value;
   const mostrarConcluidas = document.getElementById('toggleConcluidasRedes').checked;
 
-  // SOLO solicitudes que incluyan Redes en departamentos
   let redes = solicitudes.filter(s => s.tipo === tabRedesActiva && tieneDepto(s, 'redes'));
 
   if (!mostrarConcluidas && !fEstado) redes = redes.filter(s => !esConcluida(s.estado));
@@ -1264,12 +1294,27 @@ function cargarBandejaRedes() {
     else if (s.estado === 'EVENTO_CONCLUIDO') { etiqueta = '✅ Concluida'; colorFila = 'bg-gray-100 opacity-75'; }
     else if (s.estado === 'RECHAZADA') { etiqueta = '🔴 Rechazada'; colorFila = 'bg-red-50'; }
 
+    // 🆕 Indicador: ¿incluye Mantenimiento?
+    const incluyeMantenimiento = tieneDepto(s, 'mantenimiento');
+    const indicadorDepto = incluyeMantenimiento
+      ? '<span class="text-orange-600 font-semibold text-xs">🔶 Redes + Mantenimiento (lo concluye Mantenimiento)</span>'
+      : '<span class="text-cyan-700 font-semibold text-xs">✅ Solo Redes (lo concluye Redes)</span>';
+
     let botones = '';
-    if (s.estado === 'PENDIENTE_PROYECTOS') {
-      botones += `<button onclick="autorizar(${s.id})" class="bg-colegio-verde text-white px-4 py-2 rounded">✅ Autorizar</button>`;
-      botones += `<button onclick="rechazar(${s.id})" class="bg-colegio-rojo text-white px-4 py-2 rounded">❌ Rechazar</button>`;
+    // 🆕 NO se muestran botones Autorizar / Rechazar en Bandeja Redes.
+    //    Redes NO autoriza, solo ejecuta.
+
+    // 🆕 Si la solicitud está APROBADA y NO incluye Mantenimiento,
+    //    Redes puede concluirla (evento → EVENTO_CONCLUIDO, servicio → CONCLUIDO_DIRECTO).
+    if (s.estado === 'APROBADA' && !incluyeMantenimiento) {
+      if (s.tipo === 'servicio') {
+        botones += `<button onclick="marcarConcluidaDirecto(${s.id})" class="bg-colegio-verde text-white px-3 py-1 rounded text-sm">✅ Concluir Directo</button>`;
+      } else if (s.tipo === 'evento') {
+        botones += `<button onclick="concluirEvento(${s.id})" class="bg-colegio-verde text-white px-3 py-1 rounded text-sm">✅ Concluir</button>`;
+      }
     }
-    if (s.estado === 'APROBADA' || esConcluida(s.estado)) botones += `<button onclick="desbloquearSolicitud(${s.id})" class="bg-colegio-morado text-white px-4 py-2 rounded">🔓 Desbloquear</button>`;
+
+    // El resto de botones que ya existían
     if (s.estado === 'DESBLOQUEADA') botones += `<button onclick="bloquearSolicitud(${s.id})" class="btn-bloquear">🔒 Bloquear</button>`;
     const puedeModificar = (s.estado !== 'APROBADA' && !esConcluida(s.estado)) || s.estado === 'DESBLOQUEADA';
     if (puedeModificar) {
@@ -1279,14 +1324,15 @@ function cargarBandejaRedes() {
     }
     botones += `<button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded">🖨️ Imprimir</button>`;
 
-    if (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
-      botones += `<button onclick="enviarWhatsApp(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
+    if (numeroWhatsAppRedes && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
+      botones += `<button onclick="enviarWhatsAppRedes(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
     }
 
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
         <div class="font-bold">${s.tipo === 'servicio' ? '🛠️ Servicio' : '📅 Evento'} — ${s.area}</div>
         <div class="mt-1">${badgesDeptos(s)}</div>
+        <div class="mt-1">${indicadorDepto}</div>
         <div class="text-sm text-gray-600">Solicitante: <b>${s.solicitante}</b></div>
         <div class="text-sm text-gray-600">Autorizó: <b>${s.autorizadoPor || 'Pendiente'}</b></div>
         <div class="text-sm text-gray-600">Coordinador Mantenimiento: <b>${s.concluidoPor || 'Pendiente'}</b></div>
@@ -1380,6 +1426,14 @@ function editarSolicitud(id) {
   const p = usuarioActivo.permisos || [];
   const esSupervisor = p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes');
   const esCreador = s.solicitante === usuarioActivo.nombre;
+
+  // 🆕 Si es el creador y es supervisor de Proyectos, puede editar aunque esté aprobada/concluida
+  if (esCreador && p.includes('proyectos')) {
+    if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
+    cargarDatosEdicion(s);
+    return;
+  }
+
   if (esSupervisor) {
     if (s.estado === 'APROBADA' || esConcluida(s.estado)) { if (confirm('⚠️ Esta solicitud ya está autorizada/concluida.\n\n¿Deseas abrir el editor para modificarla de todos modos?')) cargarDatosEdicion(s); return; }
     cargarDatosEdicion(s); return;
@@ -1399,6 +1453,8 @@ function cargarDatosEdicion(s) {
   document.getElementById('nombreSolicitante').value = s.solicitante;
   document.getElementById('descripcionSol').value = s.descripcion;
   document.getElementById('fechaSolicitud').value = s.fechaSolicitud;
+  // Al editar, quitamos la restricción de min en la fecha
+  document.getElementById('fechaSolicitud').removeAttribute('min');
   if (s.tipo === 'evento') {
     document.getElementById('nombreEvento').value = s.nombreEvento || '';
     document.getElementById('fechaEvento').value = s.fechaEvento || '';
@@ -1410,7 +1466,6 @@ function cargarDatosEdicion(s) {
     document.getElementById('lugarEvento').value = '';
     document.getElementById('camposEvento').classList.add('hidden');
   }
-  // Cargar departamentos
   const deptos = Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento'];
   document.querySelectorAll('.depto-checkbox').forEach(cb => { cb.checked = deptos.includes(cb.value); });
   actualizarResumenDeptos();
@@ -1450,7 +1505,6 @@ function filtrarSolicitudesCoordinacion() {
   const lista = document.getElementById('listaCoordinacion');
   lista.innerHTML = '';
 
-  // SOLO solicitudes con depto mantenimiento
   let filtradas = solicitudes.filter(s => s.tipo === tabCoordActiva && tieneDepto(s, 'mantenimiento'));
 
   if (!mostrarConcluidas && !fEstado) filtradas = filtradas.filter(s => !esConcluida(s.estado));
@@ -1583,7 +1637,7 @@ function enviarWhatsApp(id) {
 
   window.open('https://wa.me/' + numeroWhatsAppDestino + '?text=' + encodeURIComponent(mensaje), '_blank');
 }
-  
+
 function enviarWhatsAppRedes(id) {
   const s = solicitudes.find(x => x.id === id);
   if (!numeroWhatsAppRedes) { alert('⚠️ Sin número WhatsApp Redes configurado'); return; }
@@ -1611,7 +1665,7 @@ function enviarWhatsAppRedes(id) {
 
   window.open('https://wa.me/' + numeroWhatsAppRedes + '?text=' + encodeURIComponent(mensaje), '_blank');
 }
-  
+
 // ============================================================
 // USUARIOS
 // ============================================================
@@ -1772,7 +1826,7 @@ async function actualizarWhatsAppRedes() {
     alert('✅ WhatsApp Redes guardado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-  
+
 // ============================================================
 // EXPORTAR EXCEL
 // ============================================================
