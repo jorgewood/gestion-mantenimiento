@@ -37,6 +37,7 @@
     .badge-maestra { background: #fde047; color: #713f12; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; margin-left: 6px; }
     .badge-depto { background: #e0e7ff; color: #3730a3; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-right: 4px; }
     .badge-depto-redes { background: #cffafe; color: #155e75; }
+    .badge-bloqueada { background: #fecaca; color: #991b1b; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 
     .observacion-item { display: flex; justify-content: space-between; gap: 8px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; margin-top: 6px; }
     .obs-autor { font-weight: 700; font-size: 12px; }
@@ -47,6 +48,7 @@
     .btn-eliminar { background: #fee2e2; color: #991b1b; padding: 4px 10px; border-radius: 6px; font-size: 13px; }
     .btn-observacion { background: #dbeafe; color: #1e40af; padding: 4px 10px; border-radius: 6px; font-size: 13px; }
     .btn-whatsapp { background: #22c55e; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 13px; }
+    .btn-ver { background: #6366f1; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 13px; }
     .btn-guardar-edicion { background: #ea580c; color: #fff; padding: 10px 18px; border-radius: 8px; font-weight: 700; }
     .btn-guardar-mantenimiento { background: #1e3a8a; color: #fff; padding: 10px 18px; border-radius: 8px; font-weight: 700; }
     .btn-enviar-mantenimiento { background: #16a34a; color: #fff; padding: 10px 18px; border-radius: 8px; font-weight: 700; }
@@ -74,6 +76,13 @@
     #formatoImpresion td, #formatoImpresion th { border: 1px solid #d1d5db; padding: 7px; font-size: 13px; text-align: left; }
     #formatoImpresion td:first-child { background: #f3f4f6; font-weight: 700; width: 32%; }
 
+    /* 🆕 Respetar saltos de línea en la descripción */
+    #formatoImpresion td.descripcion-celda,
+    #vistaPreviaContenido td.descripcion-celda {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
     .firmas { display: flex; justify-content: space-between; gap: 12px; margin-top: 55px; }
     .firma-item { flex: 1; text-align: center; }
     .firma-nombre { font-weight: 700; font-size: 13px; min-height: 20px; }
@@ -84,6 +93,44 @@
 
     .depto-dropdown { position: relative; }
     .depto-menu { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 30; padding: 8px; margin-top: 4px; }
+
+    /* 🆕 Modal de vista previa */
+    #modalVistaPrevia {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 100;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    #modalVistaPrevia.activo { display: block; }
+    #vistaPreviaContenido {
+      background: #fff;
+      max-width: 800px;
+      margin: 24px auto;
+      padding: 32px;
+      border-radius: 12px;
+      box-shadow: 0 25px 50px rgba(0,0,0,0.25);
+    }
+    #vistaPreviaContenido .titulo-principal { font-size: 22px; }
+    #vistaPreviaContenido table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    #vistaPreviaContenido td, #vistaPreviaContenido th { border: 1px solid #d1d5db; padding: 7px; font-size: 13px; text-align: left; }
+    #vistaPreviaContenido td:first-child { background: #f3f4f6; font-weight: 700; width: 32%; }
+    .barraVistaPrevia {
+      position: sticky;
+      top: 0;
+      background: #fff;
+      max-width: 800px;
+      margin: 0 auto 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 10;
+    }
   </style>
 </head>
 
@@ -184,7 +231,7 @@
       </div>
 
       <label class="font-semibold text-sm">Descripción</label>
-      <textarea id="descripcionSol" rows="4" class="w-full border rounded px-3 py-2 mb-3"></textarea>
+      <textarea id="descripcionSol" rows="4" class="w-full border rounded px-3 py-2 mb-3" placeholder="Describe detalladamente lo que se necesita. Puedes usar saltos de línea."></textarea>
 
       <div class="flex gap-2">
         <button id="btnGuardarSol" onclick="guardarSolicitud()" class="btn-enviar-proyectos"><i id="btnIconoGuardar" class="fas fa-paper-plane"></i> <span id="btnTextoGuardar">Enviar a Proyectos Generales</span></button>
@@ -552,6 +599,18 @@
   </div>
 </div>
 
+<!-- 🆕 Modal de vista previa -->
+<div id="modalVistaPrevia">
+  <div class="barraVistaPrevia">
+    <div class="font-bold text-colegio-azul">👁️ Vista previa del documento</div>
+    <div class="flex gap-2">
+      <button onclick="imprimirDesdeVistaPrevia()" class="bg-gray-700 text-white px-4 py-2 rounded text-sm">🖨️ Imprimir</button>
+      <button onclick="cerrarVistaPrevia()" class="bg-gray-200 text-gray-800 px-4 py-2 rounded text-sm">Cerrar ✕</button>
+    </div>
+  </div>
+  <div id="vistaPreviaContenido"></div>
+</div>
+
 <div id="formatoImpresion"></div>
 
 <script>
@@ -572,6 +631,7 @@ let tabRedesActiva = 'servicio';
 let intervaloRefresco = null;
 let incidenciasCache = [];
 let empleadosCache = [];
+let vistaPreviaActualId = null;
 
 // ============================================================
 // HELPERS
@@ -994,7 +1054,7 @@ function mostrarCamposEvento() {
 }
 
 // ============================================================
-// GUARDAR SOLICITUD (con validación de fecha al crear)
+// GUARDAR SOLICITUD
 // ============================================================
 async function guardarSolicitud() {
   const idEditar = parseInt(document.getElementById('idEditarSol').value);
@@ -1017,7 +1077,6 @@ async function guardarSolicitud() {
   if (tipo === 'evento' && (!datos.nombreEvento || !datos.fechaEvento || !datos.lugarEvento)) { alert('⚠️ Completa datos del evento'); return; }
   if (departamentos.length === 0) { alert('⚠️ Selecciona al menos un departamento involucrado'); return; }
 
-  // 🆕 Validar fecha pasada SOLO al crear (no al editar)
   if (idEditar === 0) {
     const hoy = new Date().toISOString().split('T')[0];
     if (datos.fechaSolicitud < hoy) {
@@ -1033,6 +1092,7 @@ async function guardarSolicitud() {
       const original = solicitudes.find(x => x.id === idEditar);
       let nuevoEstado = original.estado;
       if (original.estado === 'DESBLOQUEADA') {
+        // Al reenviar una desbloqueada, regresa a PENDIENTE_PROYECTOS (o APROBADA si es supervisor)
         if (!puedeAutoAprobar) { nuevoEstado = 'PENDIENTE_PROYECTOS'; datos.autorizadoPor = null; }
         else { nuevoEstado = 'APROBADA'; datos.autorizadoPor = usuarioActivo.nombre; datos.fechaAutorizacion = new Date().toISOString(); }
       } else if (original.estado === 'APROBADA' && puedeAutoAprobar) {
@@ -1046,7 +1106,7 @@ async function guardarSolicitud() {
         alert('✅ Solicitud creada y autorizada automáticamente');
       } else {
         datos.estado = 'PENDIENTE_PROYECTOS';
-        alert('✅ Enviada a Proyectos para su revisión');
+        alert('✅ Enviada a Proyectos para su revisión.\n\nLa solicitud quedó BLOQUEADA hasta que el supervisor la revise.');
       }
       await apiRequest('/api/solicitudes', 'POST', datos);
     }
@@ -1089,7 +1149,7 @@ function cambiarTabRedes(tipo) {
 }
 
 // ============================================================
-// MIS SOLICITUDES (Cambio 1: supervisores pueden modificar sus propias solicitudes)
+// MIS SOLICITUDES — Cambio 1: bloqueo de PENDIENTE_PROYECTOS para el creador
 // ============================================================
 function cargarMisSolicitudes() {
   const lista = document.getElementById('listaMisSolicitudes');
@@ -1109,33 +1169,31 @@ function cargarMisSolicitudes() {
   });
   if (mis.length === 0) { lista.innerHTML = '<p class="text-gray-500">No tienes solicitudes registradas con estos filtros.</p>'; return; }
 
-  // 🆕 El supervisor de Proyectos puede modificar sus propias solicitudes
-  //    sin necesidad de que la cuenta maestra las desbloquee.
   const p = usuarioActivo.permisos || [];
   const esSupervisorProyectos = p.includes('proyectos');
 
   mis.forEach(s => {
     let est = '', claseExtra = '', badge = '';
     if (s.estado === 'DESBLOQUEADA') { est = '🔓 Desbloqueada'; claseExtra = 'estado-desbloqueado'; badge = '<span class="badge-desbloqueado">🔓 DESBLOQUEADA</span>'; }
-    else if (s.estado === 'PENDIENTE_PROYECTOS') est = '🟡 En evaluación (Proyectos)';
+    else if (s.estado === 'PENDIENTE_PROYECTOS') { est = '🟡 En evaluación (Proyectos)'; badge = '<span class="badge-bloqueada">🔒 BLOQUEADA</span>'; }
     else if (s.estado === 'APROBADA') est = '🟢 Autorizada';
     else if (s.estado === 'CONCLUIDO') { est = '✅ Concluida (Orden)'; }
     else if (s.estado === 'CONCLUIDO_DIRECTO') { est = '✅ Concluida (Directo)'; }
     else if (s.estado === 'EVENTO_CONCLUIDO') { est = '✅ Concluida'; }
     else if (s.estado === 'RECHAZADA') est = '🔴 Rechazada';
 
-    // 🆕 Mostrar botón modificar según el rol
+    // 🆕 CAMBIO 1: el botón "Modificar" SOLO aparece si:
+    //    - La solicitud está DESBLOQUEADA (el supervisor la liberó para que el creador la edite), o
+    //    - Es supervisor de Proyectos (puede modificar sus propias solicitudes sin desbloqueo)
     let botonModificar = '';
     if (esSupervisorProyectos) {
-      // El supervisor puede modificar sus propias solicitudes en cualquier estado (excepto RECHAZADA)
+      // Supervisor: puede modificar cualquier estado excepto RECHAZADA (misma lógica que ya existía)
       if (s.estado !== 'RECHAZADA') {
         botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
       }
     } else {
-      // Operador / otros: solo puede modificar si NO está aprobada ni concluida
-      if (s.estado !== 'RECHAZADA' && s.estado !== 'APROBADA' && !esConcluida(s.estado)) {
-        botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
-      } else if (s.estado === 'DESBLOQUEADA') {
+      // Operador: SOLO puede modificar si está DESBLOQUEADA
+      if (s.estado === 'DESBLOQUEADA') {
         botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
       }
     }
@@ -1153,6 +1211,7 @@ function cargarMisSolicitudes() {
         <div class="text-sm mt-1">${s.descripcion}</div>
         <div class="mt-2 font-semibold">${est} ${badge}</div>
         <div class="mt-2 flex gap-2 flex-wrap">
+          <button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>
           <button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
           ${botonModificar}
         </div>
@@ -1216,8 +1275,6 @@ function cargarBandejaProyectos() {
       botones += `<button onclick="autorizar(${s.id})" class="bg-colegio-verde text-white px-4 py-2 rounded">✅ Autorizar</button>`;
       botones += `<button onclick="rechazar(${s.id})" class="bg-colegio-rojo text-white px-4 py-2 rounded">❌ Rechazar</button>`;
     }
-    // 🆕 Solo la cuenta maestra puede desbloquear desde Proyectos.
-    //    El supervisor NO necesita desbloquear: él autoriza y modifica sus propias solicitudes desde "Mis Solicitudes".
     if (esCuentaMaestra() && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
       botones += `<button onclick="desbloquearSolicitud(${s.id})" class="bg-colegio-morado text-white px-4 py-2 rounded">🔓 Desbloquear</button>`;
     }
@@ -1228,6 +1285,11 @@ function cargarBandejaProyectos() {
       botones += `<button onclick="eliminarSolicitud(${s.id})" class="btn-eliminar">🗑️ Eliminar</button>`;
       botones += `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>`;
     }
+    // 🆕 Si está APROBADA, el supervisor también puede "Modificar manteniendo autorización"
+    if (s.estado === 'APROBADA' && p.includes('proyectos')) {
+      botones += `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded">✏️ Modificar (mantiene autorización)</button>`;
+    }
+    botones += `<button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>`;
     botones += `<button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded">🖨️ Imprimir</button>`;
 
     if (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
@@ -1259,7 +1321,7 @@ function limpiarFiltrosProyectos() {
 }
 
 // ============================================================
-// BANDEJA REDES (Cambio 2: quitar Autorizar/Rechazar, agregar Concluir)
+// BANDEJA REDES
 // ============================================================
 function cargarBandejaRedes() {
   const lista = document.getElementById('listaRedes');
@@ -1294,18 +1356,12 @@ function cargarBandejaRedes() {
     else if (s.estado === 'EVENTO_CONCLUIDO') { etiqueta = '✅ Concluida'; colorFila = 'bg-gray-100 opacity-75'; }
     else if (s.estado === 'RECHAZADA') { etiqueta = '🔴 Rechazada'; colorFila = 'bg-red-50'; }
 
-    // 🆕 Indicador: ¿incluye Mantenimiento?
     const incluyeMantenimiento = tieneDepto(s, 'mantenimiento');
     const indicadorDepto = incluyeMantenimiento
       ? '<span class="text-orange-600 font-semibold text-xs">🔶 Redes + Mantenimiento (lo concluye Mantenimiento)</span>'
       : '<span class="text-cyan-700 font-semibold text-xs">✅ Solo Redes (lo concluye Redes)</span>';
 
     let botones = '';
-    // 🆕 NO se muestran botones Autorizar / Rechazar en Bandeja Redes.
-    //    Redes NO autoriza, solo ejecuta.
-
-    // 🆕 Si la solicitud está APROBADA y NO incluye Mantenimiento,
-    //    Redes puede concluirla (evento → EVENTO_CONCLUIDO, servicio → CONCLUIDO_DIRECTO).
     if (s.estado === 'APROBADA' && !incluyeMantenimiento) {
       if (s.tipo === 'servicio') {
         botones += `<button onclick="marcarConcluidaDirecto(${s.id})" class="bg-colegio-verde text-white px-3 py-1 rounded text-sm">✅ Concluir Directo</button>`;
@@ -1314,7 +1370,6 @@ function cargarBandejaRedes() {
       }
     }
 
-    // El resto de botones que ya existían
     if (s.estado === 'DESBLOQUEADA') botones += `<button onclick="bloquearSolicitud(${s.id})" class="btn-bloquear">🔒 Bloquear</button>`;
     const puedeModificar = (s.estado !== 'APROBADA' && !esConcluida(s.estado)) || s.estado === 'DESBLOQUEADA';
     if (puedeModificar) {
@@ -1322,6 +1377,7 @@ function cargarBandejaRedes() {
       botones += `<button onclick="eliminarSolicitud(${s.id})" class="btn-eliminar">🗑️ Eliminar</button>`;
       botones += `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>`;
     }
+    botones += `<button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>`;
     botones += `<button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded">🖨️ Imprimir</button>`;
 
     if (numeroWhatsAppRedes && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
@@ -1427,22 +1483,31 @@ function editarSolicitud(id) {
   const esSupervisor = p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes');
   const esCreador = s.solicitante === usuarioActivo.nombre;
 
-  // 🆕 Si es el creador y es supervisor de Proyectos, puede editar aunque esté aprobada/concluida
   if (esCreador && p.includes('proyectos')) {
     if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
     cargarDatosEdicion(s);
     return;
   }
 
-  if (esSupervisor) {
-    if (s.estado === 'APROBADA' || esConcluida(s.estado)) { if (confirm('⚠️ Esta solicitud ya está autorizada/concluida.\n\n¿Deseas abrir el editor para modificarla de todos modos?')) cargarDatosEdicion(s); return; }
-    cargarDatosEdicion(s); return;
+  // 🆕 CAMBIO 1: el creador (operador) SOLO puede modificar si está DESBLOQUEADA
+  if (!esSupervisor) {
+    if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
+    if (s.estado === 'DESBLOQUEADA' && esCreador) { cargarDatosEdicion(s); return; }
+    if (s.estado === 'PENDIENTE_PROYECTOS') {
+      alert('🔒 Esta solicitud está BLOQUEADA mientras el supervisor la revisa.\n\nPide al supervisor que la desbloquee si necesitas modificarla.');
+      return;
+    }
+    if (s.estado === 'APROBADA' || esConcluida(s.estado)) {
+      alert('🔒 Esta solicitud ya fue autorizada/concluida. Pide a tu supervisor que la desbloquee.');
+      return;
+    }
+    alert('🔒 No tienes permiso para modificar esta solicitud.');
+    return;
   }
-  if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
-  if (s.estado === 'APROBADA' || esConcluida(s.estado)) { alert('🔒 Esta solicitud ya fue autorizada. Pide a tu supervisor que la desbloquee.'); return; }
-  if (s.estado === 'DESBLOQUEADA') { if (!esCreador) { alert('🔒 Solo el creador puede modificarla cuando está desbloqueada.'); return; } cargarDatosEdicion(s); return; }
-  if (s.estado === 'PENDIENTE_PROYECTOS' && esCreador) { cargarDatosEdicion(s); return; }
-  alert('🔒 No tienes permiso para modificar esta solicitud.');
+
+  // Supervisores: misma lógica que antes
+  if (s.estado === 'APROBADA' || esConcluida(s.estado)) { if (confirm('⚠️ Esta solicitud ya está autorizada/concluida.\n\n¿Deseas abrir el editor para modificarla de todos modos?')) cargarDatosEdicion(s); return; }
+  cargarDatosEdicion(s);
 }
 
 function cargarDatosEdicion(s) {
@@ -1453,7 +1518,6 @@ function cargarDatosEdicion(s) {
   document.getElementById('nombreSolicitante').value = s.solicitante;
   document.getElementById('descripcionSol').value = s.descripcion;
   document.getElementById('fechaSolicitud').value = s.fechaSolicitud;
-  // Al editar, quitamos la restricción de min en la fecha
   document.getElementById('fechaSolicitud').removeAttribute('min');
   if (s.tipo === 'evento') {
     document.getElementById('nombreEvento').value = s.nombreEvento || '';
@@ -1495,7 +1559,7 @@ function cancelarEdicionSol() {
 }
 
 // ============================================================
-// COORDINACIÓN (solo solicitudes con depto 'mantenimiento')
+// COORDINACIÓN
 // ============================================================
 function filtrarSolicitudesCoordinacion() {
   const fSolicitante = document.getElementById('filtroSolicitante').value.toLowerCase().trim();
@@ -1574,6 +1638,7 @@ function filtrarSolicitudesCoordinacion() {
         <div class="text-sm mt-1">${s.descripcion}</div>
         <div class="mt-2 flex flex-wrap gap-2 items-center">
           <span class="font-semibold text-sm">${est} ${badge}</span>
+          <button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>
           <button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
           ${btnModificar}${btnWhatsApp}${btnGenerarOrden}${btnConcluir}${btnConcluirEvento}${btnDesbloquear}${btnBloquear}${btnEliminar}${btnObservacion}
         </div>
@@ -2421,12 +2486,9 @@ async function eliminarProveedor(id) {
 }
 
 // ============================================================
-// IMPRIMIR SOLICITUD (responsable solo si concluida)
+// 🆕 VISTA PREVIA (sin imprimir) + respeta saltos de línea
 // ============================================================
-async function imprimirSolicitud(id) {
-  const s = solicitudes.find(x => x.id === id);
-  if (!s) return;
-
+function construirHTMLSolicitud(s) {
   const usuarioAutorizador = Object.values(usuarios).find(u => u.nombre === s.autorizadoPor);
   const esDeProyectos = usuarioAutorizador && (usuarioAutorizador.rol === 'proyectos' || (usuarioAutorizador.permisos && usuarioAutorizador.permisos.includes('proyectos')));
   const leyendaAutorizo = esDeProyectos ? 'Autorizó (Proyectos)' : 'Autorizó';
@@ -2444,7 +2506,7 @@ async function imprimirSolicitud(id) {
 
   const deptosStr = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).map(d => d === 'mantenimiento' ? 'Mantenimiento' : 'Redes').join(' + ');
 
-  document.getElementById('formatoImpresion').innerHTML = `
+  return `
     <div class="header-impresion">${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}<div><div class="titulo-principal">Solicitud de ${s.tipo === 'servicio' ? 'Servicio' : 'Evento'}</div><div class="subtitulo-header">${nombreTitular()}</div><div class="folio-header">Folio: #${s.id}</div></div></div>
     <table>
       <tr><td>Sección / Área</td><td>${s.area}</td></tr>
@@ -2452,7 +2514,7 @@ async function imprimirSolicitud(id) {
       <tr><td>Fecha de solicitud</td><td>${s.fechaSolicitud}</td></tr>
       <tr><td>Departamento(s)</td><td><b>${deptosStr}</b></td></tr>
       ${s.tipo === 'evento' ? `<tr><td>Nombre del evento</td><td>${s.nombreEvento || ''}</td></tr><tr><td>Fecha del evento</td><td>${s.fechaEvento || ''}</td></tr><tr><td>Lugar del evento</td><td>${s.lugarEvento || ''}</td></tr>` : ''}
-      <tr><td>Descripción</td><td>${s.descripcion}</td></tr>
+      <tr><td>Descripción</td><td class="descripcion-celda">${s.descripcion}</td></tr>
       <tr><td>Estado</td><td>${s.estado}</td></tr>
       <tr><td>${leyendaAutorizo}</td><td><b>${s.autorizadoPor || '—'}</b></td></tr>
       ${filaResponsable}
@@ -2462,6 +2524,42 @@ async function imprimirSolicitud(id) {
       <div class="firma-item"><div class="firma-nombre">${s.autorizadoPor || ''}</div><div class="linea"></div><div class="firma-cargo">${leyendaAutorizo}</div></div>
       ${firmaResponsable}
     </div>`;
+}
+
+function verSolicitud(id) {
+  const s = solicitudes.find(x => x.id === id);
+  if (!s) { alert('⚠️ Solicitud no encontrada'); return; }
+  vistaPreviaActualId = id;
+  document.getElementById('vistaPreviaContenido').innerHTML = construirHTMLSolicitud(s);
+  document.getElementById('modalVistaPrevia').classList.add('activo');
+  document.body.style.overflow = 'hidden';
+}
+
+function cerrarVistaPrevia() {
+  document.getElementById('modalVistaPrevia').classList.remove('activo');
+  document.body.style.overflow = '';
+  vistaPreviaActualId = null;
+}
+
+function imprimirDesdeVistaPrevia() {
+  if (!vistaPreviaActualId) return;
+  imprimirSolicitud(vistaPreviaActualId);
+}
+
+document.getElementById('modalVistaPrevia').addEventListener('click', (e) => {
+  if (e.target.id === 'modalVistaPrevia') cerrarVistaPrevia();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('modalVistaPrevia').classList.contains('activo')) cerrarVistaPrevia();
+});
+
+// ============================================================
+// IMPRIMIR SOLICITUD
+// ============================================================
+async function imprimirSolicitud(id) {
+  const s = solicitudes.find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('formatoImpresion').innerHTML = construirHTMLSolicitud(s);
   window.print();
 }
 
