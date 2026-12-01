@@ -620,7 +620,7 @@
 <div id="formatoImpresion"></div>
 
 <script>
-const API_URL = 'https://api-mantenimiento.teresianos.workers.dev'; // <-- CAMBIA ESTO
+const API_URL = 'https://api-mantenimiento.teresianos.workers.dev';
 
 let usuarios = {};
 let solicitudes = [];
@@ -638,6 +638,7 @@ let intervaloRefresco = null;
 let incidenciasCache = [];
 let empleadosCache = [];
 let vistaPreviaActual = null;
+window.ordenesCache = []; // CACHÉ PARA VER/ELIMINAR ÓRDENES
 
 // ============================================================
 // HELPERS
@@ -646,25 +647,15 @@ function nombreTitular() {
   if (usuarioActivo && usuarioActivo.esMaestra) return usuarioActivo.nombre;
   return nombreResponsableMantenimiento;
 }
-
-function nombreTitularRedes() {
-  return nombreResponsableRedes || 'Responsable de Redes';
-}
-
+function nombreTitularRedes() { return nombreResponsableRedes || 'Responsable de Redes'; }
 function cargoResponsableMantenimiento() { return 'Responsable de Mantenimiento'; }
 function cargoResponsableRedes() { return 'Responsable de Redes'; }
-
 function esCuentaMaestra() { return !!(usuarioActivo && usuarioActivo.esMaestra === true); }
-
-function esConcluida(estado) {
-  return estado === 'CONCLUIDO' || estado === 'CONCLUIDO_DIRECTO' || estado === 'EVENTO_CONCLUIDO';
-}
-
+function esConcluida(estado) { return estado === 'CONCLUIDO' || estado === 'CONCLUIDO_DIRECTO' || estado === 'EVENTO_CONCLUIDO'; }
 function tieneDepto(s, depto) {
   const arr = Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento'];
   return arr.includes(depto);
 }
-
 function badgesDeptos(s) {
   const arr = Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento'];
   let html = '';
@@ -672,7 +663,6 @@ function badgesDeptos(s) {
   if (arr.includes('redes')) html += `<span class="badge-depto badge-depto-redes">🌐 Redes</span>`;
   return html;
 }
-
 function formatearFechaLocal(f) {
   if (!f) return '';
   try {
@@ -681,7 +671,6 @@ function formatearFechaLocal(f) {
     return f;
   } catch (e) { return f; }
 }
-
 function formatearHora(hora) {
   if (!hora) return '';
   const [h, m] = hora.split(':');
@@ -689,6 +678,53 @@ function formatearHora(hora) {
   const ampm = hh >= 12 ? 'PM' : 'AM';
   hh = hh % 12 || 12;
   return `${String(hh).padStart(2, '0')}:${m} ${ampm}`;
+}
+function minutosEntre(horaInicio, horaFin) {
+  if (!horaInicio || !horaFin) return 0;
+  const [h1, m1] = horaInicio.split(':').map(Number);
+  const [h2, m2] = horaFin.split(':').map(Number);
+  return (h2 * 60 + m2) - (h1 * 60 + m1);
+}
+function formatearDuracion(minutos) {
+  if (!minutos || minutos <= 0) return '0 min';
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h} h`;
+  return `${h} h ${m} min`;
+}
+function obtenerHorarioDelDia(empleado, fechaStr) {
+  if (!empleado || !fechaStr) return null;
+  const dias = ['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+  const [y, mo, d] = fechaStr.split('-').map(Number);
+  const dia = dias[new Date(y, mo - 1, d).getDay()];
+  if (dia === 'domingo') return null;
+  const entrada = empleado[`${dia}_entrada`];
+  const salida = empleado[`${dia}_salida`];
+  if (!entrada || !salida) return null;
+  return { entrada, salida, dia };
+}
+function calcularDuracionPermiso(incidencia, empleado) {
+  const tipo = incidencia.tipo;
+  if (tipo === 'Vacaciones' || tipo === 'Permiso por días' || tipo === 'Incapacidad') {
+    if (!incidencia.fecha_inicio || !incidencia.fecha_fin) return { minutos: 0, texto: 'Sin fechas' };
+    const inicio = new Date(incidencia.fecha_inicio);
+    const fin = new Date(incidencia.fecha_fin);
+    const dias = Math.floor((fin - inicio) / (1000 * 60 * 60 * 24)) + 1;
+    return { minutos: 0, texto: `${dias} día(s)` };
+  }
+  if (tipo === 'Permiso por horas' && empleado) {
+    const horario = obtenerHorarioDelDia(empleado, incidencia.fecha);
+    if (!horario) return { minutos: 0, texto: 'Día no laboral' };
+    let minutos = 0;
+    if (incidencia.modalidad_horas === 'entrada' && incidencia.hora_llegada) minutos = minutosEntre(horario.entrada, incidencia.hora_llegada);
+    else if (incidencia.modalidad_horas === 'salida' && incidencia.hora_salida) minutos = minutosEntre(incidencia.hora_salida, horario.salida);
+    else if (incidencia.modalidad_horas === 'jornada' && incidencia.hora_salida && incidencia.hora_regreso) minutos = minutosEntre(incidencia.hora_salida, incidencia.hora_regreso);
+    else if (incidencia.hora_llegada && incidencia.hora_salida) minutos = minutosEntre(incidencia.hora_llegada, incidencia.hora_salida);
+    if (minutos < 0) minutos = 0;
+    return { minutos, texto: formatearDuracion(minutos) };
+  }
+  return { minutos: 0, texto: '—' };
 }
 
 function toggleMenu(id) {
@@ -698,13 +734,11 @@ function toggleMenu(id) {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.relative')) document.querySelectorAll('nav .absolute').forEach(el => el.classList.add('hidden'));
 });
-
 function toggleDeptoMenu() {
   const menu = document.getElementById('deptoMenu');
   menu.classList.toggle('hidden');
   actualizarResumenDeptos();
 }
-
 function actualizarResumenDeptos() {
   const checks = Array.from(document.querySelectorAll('.depto-checkbox:checked')).map(c => c.value);
   const resumen = document.getElementById('deptoResumen');
@@ -712,11 +746,9 @@ function actualizarResumenDeptos() {
   const etiquetas = checks.map(c => c === 'mantenimiento' ? '🛠️ Mantenimiento' : '🌐 Redes');
   resumen.textContent = etiquetas.join(' + ');
 }
-
 document.addEventListener('change', (e) => {
   if (e.target.classList.contains('depto-checkbox')) actualizarResumenDeptos();
 });
-
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.depto-dropdown')) {
     const menu = document.getElementById('deptoMenu');
@@ -733,7 +765,6 @@ function guardarRespaldoLocal() {
     return true;
   } catch (e) { return false; }
 }
-
 function cargarRespaldoLocal() {
   try {
     const data = localStorage.getItem('app_backup_auto');
@@ -743,7 +774,6 @@ function cargarRespaldoLocal() {
     return null;
   } catch (e) { return null; }
 }
-
 function mostrarEstado(mensaje, tipo) {
   const status = document.getElementById('storageStatus');
   status.textContent = mensaje;
@@ -751,7 +781,6 @@ function mostrarEstado(mensaje, tipo) {
   status.style.display = 'block';
   if (tipo === 'online') setTimeout(() => { status.style.display = 'none'; }, 3000);
 }
-
 async function apiRequest(endpoint, method = 'GET', data = null) {
   try {
     const options = { method, headers: { 'Content-Type': 'application/json' } };
@@ -809,13 +838,7 @@ async function iniciarSesion() {
   try {
     const data = await apiRequest('/api/login', 'POST', { usuario: user, password: pass });
     if (data.success) {
-      usuarioActivo = {
-        id: user,
-        nombre: data.nombre,
-        rol: data.rol,
-        permisos: data.permisos || [],
-        esMaestra: data.esMaestra === true
-      };
+      usuarioActivo = { id: user, nombre: data.nombre, rol: data.rol, permisos: data.permisos || [], esMaestra: data.esMaestra === true };
       localStorage.setItem('usuarioActivo', JSON.stringify(usuarioActivo));
       aplicarPermisosUI();
       await cargarDatosIniciales();
@@ -826,7 +849,6 @@ async function iniciarSesion() {
     } else { alert('❌ Usuario o contraseña incorrectos'); }
   } catch (e) { alert('❌ Error al conectar con el servidor.'); }
 }
-
 function cerrarSesion() { localStorage.removeItem('usuarioActivo'); location.reload(); }
 
 // ============================================================
@@ -837,7 +859,6 @@ function aplicarPermisosUI() {
   document.getElementById('barraSuperior').classList.remove('hidden');
   document.getElementById('menuNavegacion').classList.remove('hidden');
   document.getElementById('nombreUsuarioActivo').textContent = usuarioActivo.nombre;
-
   const badge = document.getElementById('badgeMaestra');
   if (esCuentaMaestra()) badge.classList.remove('hidden');
   else badge.classList.add('hidden');
@@ -846,16 +867,12 @@ function aplicarPermisosUI() {
   document.getElementById('btnProyectos').classList.add('hidden');
   document.getElementById('btnRedes').classList.add('hidden');
   document.getElementById('navMantenimiento').classList.add('hidden');
-
   const p = usuarioActivo.permisos || [];
-
   if (p.includes('solicitudes')) document.getElementById('navSolicitudes').classList.remove('hidden');
   if (p.includes('proyectos')) document.getElementById('btnProyectos').classList.remove('hidden');
   if (p.includes('redes')) document.getElementById('btnRedes').classList.remove('hidden');
-
   const permisosMant = ['mantenimiento','empleados','ordenes','incidencias','compras','secciones','proveedores','configuracion'];
   if (permisosMant.some(x => p.includes(x))) document.getElementById('navMantenimiento').classList.remove('hidden');
-
   document.querySelectorAll('#subMenuMantenimiento > button').forEach(btn => {
     const perm = btn.getAttribute('data-perm');
     if (!perm) { btn.classList.remove('hidden'); return; }
@@ -892,11 +909,9 @@ async function cargarDatosIniciales() {
 function pedirPermisoNotificaciones() {
   if (("Notification" in window) && Notification.permission !== "granted" && Notification.permission !== "denied") Notification.requestPermission();
 }
-
 function lanzarNotificacion(titulo, cuerpo) {
   if (("Notification" in window) && Notification.permission === "granted") new Notification(titulo, { body: cuerpo });
 }
-
 function iniciarAutoRefresco() {
   if (intervaloRefresco) clearInterval(intervaloRefresco);
   pedirPermisoNotificaciones();
@@ -959,7 +974,6 @@ function nuevaSolicitud() {
 }
 
 function ocultarTodasSecciones() { document.querySelectorAll('main>section').forEach(s => s.classList.add('hidden')); }
-
 function mostrarSeccion(id, subpanel = 'solicitudes') {
   ocultarTodasSecciones();
   document.getElementById(id).classList.remove('hidden');
@@ -984,7 +998,6 @@ function mostrarSeccion(id, subpanel = 'solicitudes') {
   else if (id === 'panelSecciones') cargarListaSecciones();
   else if (id === 'panelProveedores') cargarListaProveedores();
 }
-
 function mostrarCamposEvento() {
   document.getElementById('camposEvento').classList.toggle('hidden', document.getElementById('tipoSolicitud').value !== 'evento');
 }
@@ -997,22 +1010,18 @@ async function guardarSolicitud() {
   const tipo = document.getElementById('tipoSolicitud').value;
   const departamentos = Array.from(document.querySelectorAll('.depto-checkbox:checked')).map(c => c.value);
   let datos = {
-    tipo,
-    area: document.getElementById('areaSolicitante').value,
+    tipo, area: document.getElementById('areaSolicitante').value,
     descripcion: document.getElementById('descripcionSol').value.trim(),
     fechaSolicitud: document.getElementById('fechaSolicitud').value,
     fechaEvento: tipo === 'evento' ? document.getElementById('fechaEvento').value : '',
     nombreEvento: tipo === 'evento' ? document.getElementById('nombreEvento').value.trim() : '',
     lugarEvento: tipo === 'evento' ? document.getElementById('lugarEvento').value.trim() : '',
     solicitante: document.getElementById('nombreSolicitante').value,
-    observaciones: [],
-    rolCreador: usuarioActivo.rol,
-    departamentos
+    observaciones: [], rolCreador: usuarioActivo.rol, departamentos
   };
   if (!datos.descripcion || !datos.fechaSolicitud) { alert('⚠️ Completa la descripción y la fecha'); return; }
   if (tipo === 'evento' && (!datos.nombreEvento || !datos.fechaEvento || !datos.lugarEvento)) { alert('⚠️ Completa datos del evento'); return; }
   if (departamentos.length === 0) { alert('⚠️ Selecciona al menos un departamento involucrado'); return; }
-
   if (idEditar === 0) {
     const hoy = new Date().toISOString().split('T')[0];
     if (datos.fechaSolicitud < hoy) {
@@ -1020,7 +1029,6 @@ async function guardarSolicitud() {
       return;
     }
   }
-
   const p = usuarioActivo.permisos || [];
   const puedeAutoAprobar = p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes');
   try {
@@ -1061,21 +1069,18 @@ function cambiarTabMis(tipo) {
   document.getElementById('tabMisEventos').className = tipo === 'evento' ? 'px-4 py-2 font-semibold text-colegio-azul border-b-2 border-colegio-azul' : 'px-4 py-2 font-semibold text-gray-500';
   cargarMisSolicitudes();
 }
-
 function cambiarTabProy(tipo) {
   tabProyActiva = tipo;
   document.getElementById('tabProyServicios').className = tipo === 'servicio' ? 'px-4 py-2 font-semibold text-colegio-naranja border-b-2 border-colegio-naranja' : 'px-4 py-2 font-semibold text-gray-500';
   document.getElementById('tabProyEventos').className = tipo === 'evento' ? 'px-4 py-2 font-semibold text-colegio-naranja border-b-2 border-colegio-naranja' : 'px-4 py-2 font-semibold text-gray-500';
   cargarBandejaProyectos();
 }
-
 function cambiarTabCoord(tipo) {
   tabCoordActiva = tipo;
   document.getElementById('tabCoordServicios').className = tipo === 'servicio' ? 'px-4 py-2 font-semibold text-colegio-azul border-b-2 border-colegio-azul' : 'px-4 py-2 font-semibold text-gray-500';
   document.getElementById('tabCoordEventos').className = tipo === 'evento' ? 'px-4 py-2 font-semibold text-colegio-azul border-b-2 border-colegio-azul' : 'px-4 py-2 font-semibold text-gray-500';
   filtrarSolicitudesCoordinacion();
 }
-
 function cambiarTabRedes(tipo) {
   tabRedesActiva = tipo;
   document.getElementById('tabRedesServicios').className = tipo === 'servicio' ? 'px-4 py-2 font-semibold text-colegio-cyan border-b-2 border-colegio-cyan' : 'px-4 py-2 font-semibold text-gray-500';
@@ -1084,13 +1089,12 @@ function cambiarTabRedes(tipo) {
 }
 
 // ============================================================
-// NUEVO: Helpers de órdenes hijas
+// HELPERS DE ÓRDENES HIJAS
 // ============================================================
 async function cargarOrdenesHijas(idSolicitud) {
   try { return await apiRequest(`/api/solicitudes/${idSolicitud}/ordenes`); }
   catch (e) { return []; }
 }
-
 function renderOrdenesHijasHTML(ordenes) {
   if (!ordenes || ordenes.length === 0) return '';
   const pend = ordenes.filter(o => o.estado === 'PENDIENTE').length;
@@ -1191,7 +1195,6 @@ async function cargarMisSolicitudes() {
       </div>`;
   }
 }
-
 function limpiarFiltrosMis() {
   document.getElementById('filtroMisBuscar').value = '';
   document.getElementById('filtroMisFecha').value = '';
@@ -1288,7 +1291,6 @@ async function cargarBandejaProyectos() {
       </div>`;
   }
 }
-
 function limpiarFiltrosProyectos() {
   document.getElementById('filtroProyBuscar').value = '';
   document.getElementById('filtroProyFecha').value = '';
@@ -1310,7 +1312,6 @@ async function cargarBandejaRedes() {
   const fFecha = document.getElementById('filtroRedesFecha').value;
   const fEstado = document.getElementById('filtroRedesEstado').value;
   const mostrarConcluidas = document.getElementById('toggleConcluidasRedes').checked;
-
   let redes = solicitudes.filter(s => s.tipo === tabRedesActiva && tieneDepto(s, 'redes'));
   if (!mostrarConcluidas && !fEstado) redes = redes.filter(s => !esConcluida(s.estado));
   if (fBuscar) redes = redes.filter(s => s.solicitante.toLowerCase().includes(fBuscar) || (s.nombreEvento && s.nombreEvento.toLowerCase().includes(fBuscar)));
@@ -1379,7 +1380,6 @@ async function cargarBandejaRedes() {
       </div>`;
   }
 }
-
 function limpiarFiltrosRedes() {
   document.getElementById('filtroRedesBuscar').value = '';
   document.getElementById('filtroRedesFecha').value = '';
@@ -1388,13 +1388,15 @@ function limpiarFiltrosRedes() {
   cargarBandejaRedes();
 }
 
+// ============================================================
+// ACCIONES SOBRE SOLICITUDES
+// ============================================================
 async function autorizar(id) {
   try {
     await apiRequest(`/api/solicitudes/${id}`, 'PUT', { estado: 'APROBADA', autorizadoPor: usuarioActivo.nombre, fechaAutorizacion: new Date().toISOString() });
     await cargarDatosIniciales(); alert('✅ Autorizada'); recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function rechazar(id) {
   if (!confirm('¿Rechazar esta solicitud?')) return;
   try {
@@ -1402,25 +1404,18 @@ async function rechazar(id) {
     await cargarDatosIniciales(); alert('🔴 Rechazada'); recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function marcarConcluidaDirecto(id) {
-  // ⬇️ NUEVO: bloquear si hay órdenes pendientes
   try {
     const ordenes = await cargarOrdenesHijas(id);
     const pendientes = ordenes.filter(o => o.estado === 'PENDIENTE').length;
-    if (pendientes > 0) {
-      alert(`❌ No puedes concluir directo: hay ${pendientes} orden(es) pendiente(s).`);
-      return;
-    }
+    if (pendientes > 0) { alert(`❌ No puedes concluir directo: hay ${pendientes} orden(es) pendiente(s).`); return; }
   } catch (e) {}
-  // ⬆️ FIN NUEVO
   if (!confirm('✅ ¿Marcar como CONCLUIDA DIRECTA?\n\nEsto cerrará la solicitud SIN generar una Orden de Trabajo.')) return;
   try {
     await apiRequest(`/api/solicitudes/${id}`, 'PUT', { estado: 'CONCLUIDO_DIRECTO', concluidoPor: usuarioActivo.nombre, fechaConclusion: new Date().toISOString() });
     await cargarDatosIniciales(); alert('✅ Solicitud concluida directamente'); recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function concluirEvento(id) {
   if (!confirm('✅ ¿Marcar este EVENTO como CONCLUIDO?\n\nEsto cerrará la solicitud del evento.')) return;
   try {
@@ -1428,7 +1423,6 @@ async function concluirEvento(id) {
     await cargarDatosIniciales(); alert('✅ Evento concluido'); recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function eliminarSolicitud(id) {
   if (!confirm('⚠️ ¿Eliminar esta SOLICITUD COMPLETA? Esta acción no se puede deshacer.')) return;
   try {
@@ -1437,7 +1431,6 @@ async function eliminarSolicitud(id) {
     guardarRespaldoLocal(); recargarVistaActual(); alert('🗑️ Solicitud Eliminada');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function desbloquearSolicitud(id) {
   if (!confirm('⚠️ ¿Desbloquear esta solicitud?\n\nEsto permitirá que el creador pueda modificarla y enviarla de nuevo.')) return;
   try {
@@ -1446,15 +1439,12 @@ async function desbloquearSolicitud(id) {
     await cargarDatosIniciales(); alert('🔓 Solicitud desbloqueada.'); recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function bloquearSolicitud(id) {
-  // ⬇️ NUEVO: bloquear si hay órdenes pendientes
   try {
     const ordenes = await cargarOrdenesHijas(id);
     const pendientes = ordenes.filter(o => o.estado === 'PENDIENTE').length;
     if (pendientes > 0) { alert(`❌ No puedes bloquear: hay ${pendientes} orden(es) pendiente(s).`); return; }
   } catch (e) {}
-  // ⬆️ FIN NUEVO
   const s = solicitudes.find(x => x.id === id);
   if (!confirm('🔒 ¿Bloquear?')) return;
   try {
@@ -1473,7 +1463,6 @@ function recargarVistaActual() {
 }
 
 async function editarSolicitud(id) {
-  // ⬇️ NUEVO: aviso si hay órdenes pendientes
   try {
     const ordenes = await cargarOrdenesHijas(id);
     const pendientes = ordenes.filter(o => o.estado === 'PENDIENTE').length;
@@ -1481,14 +1470,11 @@ async function editarSolicitud(id) {
       if (!confirm(`⚠️ Esta solicitud tiene ${pendientes} orden(es) pendiente(s).\n¿Editar de todos modos?`)) return;
     }
   } catch (e) {}
-  // ⬆️ FIN NUEVO
-
   const s = solicitudes.find(x => x.id === id);
   if (!s) return;
   const p = usuarioActivo.permisos || [];
   const esSupervisor = p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes');
   const esCreador = s.solicitante === usuarioActivo.nombre;
-
   if (esCreador && p.includes('proyectos')) {
     if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
     cargarDatosEdicion(s);
@@ -1497,14 +1483,8 @@ async function editarSolicitud(id) {
   if (!esSupervisor) {
     if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
     if (s.estado === 'DESBLOQUEADA' && esCreador) { cargarDatosEdicion(s); return; }
-    if (s.estado === 'PENDIENTE_PROYECTOS') {
-      alert('🔒 Esta solicitud está BLOQUEADA mientras el supervisor la revisa.');
-      return;
-    }
-    if (s.estado === 'APROBADA' || esConcluida(s.estado)) {
-      alert('🔒 Esta solicitud ya fue autorizada/concluida. Pide a tu supervisor que la desbloquee.');
-      return;
-    }
+    if (s.estado === 'PENDIENTE_PROYECTOS') { alert('🔒 Esta solicitud está BLOQUEADA mientras el supervisor la revisa.'); return; }
+    if (s.estado === 'APROBADA' || esConcluida(s.estado)) { alert('🔒 Esta solicitud ya fue autorizada/concluida. Pide a tu supervisor que la desbloquee.'); return; }
     alert('🔒 No tienes permiso para modificar esta solicitud.');
     return;
   }
@@ -1514,7 +1494,6 @@ async function editarSolicitud(id) {
   }
   cargarDatosEdicion(s);
 }
-
 function cargarDatosEdicion(s) {
   document.getElementById('idEditarSol').value = s.id;
   document.getElementById('tituloFormSol').innerHTML = '📝 Editar Solicitud #' + s.id + (s.estado === 'DESBLOQUEADA' ? ' 🔓' : '');
@@ -1544,7 +1523,6 @@ function cargarDatosEdicion(s) {
   document.getElementById('btnCancelarSol').classList.remove('hidden');
   mostrarSeccion('nuevaSolicitud');
 }
-
 function cancelarEdicionSol() {
   document.getElementById('idEditarSol').value = '0';
   document.getElementById('tituloFormSol').innerHTML = '📝 Nueva Solicitud';
@@ -1573,13 +1551,11 @@ async function filtrarSolicitudesCoordinacion() {
   const mostrarConcluidas = document.getElementById('toggleConcluidasCoordinacion').checked;
   const lista = document.getElementById('listaCoordinacion');
   lista.innerHTML = '';
-
   let filtradas = solicitudes.filter(s => s.tipo === tabCoordActiva && tieneDepto(s, 'mantenimiento'));
   if (!mostrarConcluidas && !fEstado) filtradas = filtradas.filter(s => !esConcluida(s.estado));
   if (fSolicitante) filtradas = filtradas.filter(s => s.solicitante.toLowerCase().includes(fSolicitante) || (s.nombreEvento && s.nombreEvento.toLowerCase().includes(fSolicitante)));
   if (fFecha) filtradas = filtradas.filter(s => s.fechaSolicitud === fFecha || s.fechaEvento === fFecha);
   if (fEstado) filtradas = filtradas.filter(s => s.estado === fEstado);
-
   filtradas.sort((a, b) => {
     if (tabCoordActiva === 'evento') {
       const fa = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
@@ -1589,7 +1565,6 @@ async function filtrarSolicitudesCoordinacion() {
     }
     return new Date(b.fecha_creacion || b.fechaSolicitud) - new Date(a.fecha_creacion || a.fechaSolicitud);
   });
-
   if (filtradas.length === 0) { lista.innerHTML = '<p class="text-gray-500">Sin solicitudes.</p>'; return; }
 
   const p = usuarioActivo?.permisos || [];
@@ -1610,7 +1585,6 @@ async function filtrarSolicitudesCoordinacion() {
       ? `<button onclick="marcarConcluidaDirecto(${s.id})" class="bg-colegio-verde text-white px-3 py-1 rounded text-sm">✅ Concluir Directo</button>` : '';
     let btnConcluirEvento = (s.tipo === 'evento' && s.estado === 'APROBADA' && esAdmin)
       ? `<button onclick="concluirEvento(${s.id})" class="bg-colegio-verde text-white px-3 py-1 rounded text-sm">✅ Concluir</button>` : '';
-
     let btnDesbloquear = ((s.estado === 'APROBADA' || esConcluida(s.estado)) && esAdmin)
       ? `<button onclick="desbloquearSolicitud(${s.id})" class="bg-colegio-morado text-white px-3 py-1 rounded text-sm">🔓 Desbloquear</button>` : '';
     let btnBloquear = (s.estado === 'DESBLOQUEADA' && esAdmin) ? `<button onclick="bloquearSolicitud(${s.id})" class="btn-bloquear">🔒 Bloquear</button>` : '';
@@ -1619,7 +1593,6 @@ async function filtrarSolicitudesCoordinacion() {
     let btnObservacion = (puedeModificar && esAdmin) ? `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>` : '';
     let btnModificar = (puedeModificar && esAdmin) ? `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>` : '';
     let btnWhatsApp = (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) ? `<button onclick="enviarWhatsApp(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>` : '';
-
     let btnGenerarOrden = (s.estado === 'APROBADA' && s.tipo === 'servicio' && esAdmin)
       ? `<button onclick="abrirModalOrden(${s.id})" class="bg-purple-600 text-white px-3 py-1 rounded text-sm">📋 Generar Orden</button>` : '';
 
@@ -1656,7 +1629,6 @@ async function filtrarSolicitudesCoordinacion() {
       </div>`;
   }
 }
-
 function limpiarFiltros() {
   document.getElementById('filtroSolicitante').value = '';
   document.getElementById('filtroFecha').value = '';
@@ -1702,7 +1674,6 @@ function enviarWhatsApp(id) {
   }
   window.open('https://wa.me/' + numeroWhatsAppDestino + '?text=' + encodeURIComponent(mensaje), '_blank');
 }
-
 function enviarWhatsAppRedes(id) {
   const s = solicitudes.find(x => x.id === id);
   if (!numeroWhatsAppRedes) { alert('⚠️ Sin número WhatsApp Redes configurado'); return; }
@@ -1732,11 +1703,7 @@ async function agregarUsuario() {
   const rol = document.getElementById('rolUsuario').value;
   const editando = document.getElementById('editandoUsuario').value;
   const permisos = Array.from(document.querySelectorAll('.permiso-checkbox:checked')).map(cb => cb.value);
-
-  if (!editando && user === 'mantenimiento') {
-    alert('🔒 El usuario "mantenimiento" ya existe y no se puede recrear.');
-    return;
-  }
+  if (!editando && user === 'mantenimiento') { alert('🔒 El usuario "mantenimiento" ya existe y no se puede recrear.'); return; }
   if (!user || !nombre || (!editando && !pass)) { alert('⚠️ Complete los campos'); return; }
   if (pass && pass.length < 6) { alert('⚠️ La contraseña debe tener al menos 6 caracteres'); return; }
   try {
@@ -1754,7 +1721,6 @@ async function agregarUsuario() {
     await cargarDatosIniciales(); cargarListaUsuarios(); limpiarFormularioUsuario();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 function editarUsuario(username) {
   const user = usuarios[username];
   if (!user) return;
@@ -1767,18 +1733,14 @@ function editarUsuario(username) {
   document.getElementById('btnAgregarUsuario').innerHTML = '💾 Actualizar Usuario';
   document.getElementById('btnCancelarEditarUsuario').classList.remove('hidden');
   document.querySelectorAll('.permiso-checkbox').forEach(cb => { cb.checked = (user.permisos || []).includes(cb.value); });
-  if (username === 'mantenimiento') {
-    alert('ℹ️ Cuenta maestra: puedes cambiar nombre, rol y permisos. El usuario y la contraseña se editan directamente en D1.');
-  }
+  if (username === 'mantenimiento') alert('ℹ️ Cuenta maestra: puedes cambiar nombre, rol y permisos.');
 }
-
 function cancelarEdicionUsuario() {
   limpiarFormularioUsuario();
   document.getElementById('editandoUsuario').value = '';
   document.getElementById('btnAgregarUsuario').innerHTML = '💾 Guardar Usuario';
   document.getElementById('btnCancelarEditarUsuario').classList.add('hidden');
 }
-
 function limpiarFormularioUsuario() {
   document.getElementById('nuevoUsuario').value = '';
   document.getElementById('nuevoUsuario').disabled = false;
@@ -1787,7 +1749,6 @@ function limpiarFormularioUsuario() {
   document.getElementById('rolUsuario').value = 'seccion';
   document.querySelectorAll('.permiso-checkbox').forEach(cb => cb.checked = false);
 }
-
 function cargarListaUsuarios() {
   const c = document.getElementById('listaUsuarios');
   c.innerHTML = '';
@@ -1802,7 +1763,6 @@ function cargarListaUsuarios() {
     c.innerHTML += `<div class="border rounded p-3 bg-white flex justify-between items-center mb-2 ${esMaestra ? 'border-yellow-400 bg-yellow-50' : ''}"><div><b>${v.nombre}</b>${badgeMaestra}<br>Usuario: ${k} | Rol Base: ${rolTexto}</div><div class="flex gap-2 items-center">${botones}</div></div>`;
   }
 }
-
 async function eliminarUsuario(u) {
   if (u === 'mantenimiento') { alert('🔒 No se puede eliminar la cuenta maestra.'); return; }
   if (!confirm(`⚠️ ¿ELIMINAR al usuario "${u}"?`)) return;
@@ -1810,7 +1770,7 @@ async function eliminarUsuario(u) {
 }
 
 // ============================================================
-// NUEVO: MODAL MULTI-EMPLEADO
+// MODAL MULTI-EMPLEADO
 // ============================================================
 async function abrirModalOrden(idSolicitud) {
   document.getElementById('solicitudIdParaOrden').value = idSolicitud;
@@ -1834,18 +1794,15 @@ async function abrirModalOrden(idSolicitud) {
   document.getElementById('modalGenerarOrden').classList.remove('hidden');
   document.getElementById('modalGenerarOrden').classList.add('flex');
 }
-
 function actualizarContadorEmpleados() {
   const n = document.querySelectorAll('.empleado-orden-checkbox:checked').length;
   const c = document.getElementById('contadorEmpleadosSel');
   if (c) c.textContent = n;
 }
-
 function cerrarModalGenerarOrden() {
   document.getElementById('modalGenerarOrden').classList.add('hidden');
   document.getElementById('modalGenerarOrden').classList.remove('flex');
 }
-
 async function confirmarGenerarOrdenesMultiples() {
   const idSolicitud = parseInt(document.getElementById('solicitudIdParaOrden').value);
   const seleccionados = Array.from(document.querySelectorAll('.empleado-orden-checkbox:checked')).map(cb => parseInt(cb.value));
@@ -1871,7 +1828,6 @@ async function guardarNombreMantenimiento() {
     await cargarDatosIniciales(); cargarListaUsuarios(); alert('✅ Actualizado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function guardarNombreRedes() {
   const nuevoNombre = document.getElementById('nombreRedes').value.trim();
   if (!nuevoNombre) return;
@@ -1881,12 +1837,10 @@ async function guardarNombreRedes() {
     await cargarDatosIniciales(); alert('✅ Actualizado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 function cargarNombreMantenimiento() {
   document.getElementById('nombreMantenimiento').value = nombreResponsableMantenimiento;
   document.getElementById('nombreRedes').value = nombreResponsableRedes;
 }
-
 async function actualizarWhatsApp() {
   const numero = document.getElementById('numeroWhatsApp').value.trim();
   try {
@@ -1896,7 +1850,6 @@ async function actualizarWhatsApp() {
     alert('✅ Número WhatsApp Mantenimiento actualizado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function actualizarWhatsAppRedes() {
   const numero = document.getElementById('numeroWhatsAppRedes').value.trim();
   try {
@@ -1906,23 +1859,12 @@ async function actualizarWhatsAppRedes() {
     alert('✅ Número WhatsApp Redes actualizado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
-// ============================================================
-// LOGO
-// ============================================================
 function mostrarLogo() {
   const img = document.getElementById('previewLogo');
   const txt = document.getElementById('sinLogoText');
-  if (logoDataURL) {
-    img.src = logoDataURL;
-    img.classList.remove('hidden');
-    txt.classList.add('hidden');
-  } else {
-    img.classList.add('hidden');
-    txt.classList.remove('hidden');
-  }
+  if (logoDataURL) { img.src = logoDataURL; img.classList.remove('hidden'); txt.classList.add('hidden'); }
+  else { img.classList.add('hidden'); txt.classList.remove('hidden'); }
 }
-
 function cargarLogo(input) {
   const file = input.files[0];
   if (!file) return;
@@ -1937,15 +1879,10 @@ function cargarLogo(input) {
   };
   reader.readAsDataURL(file);
 }
-
 async function eliminarLogo() {
   if (!confirm('¿Eliminar el logo?')) return;
-  try {
-    await apiRequest('/api/configuracion', 'PUT', { logoDataURL: '' });
-    logoDataURL = '';
-    mostrarLogo();
-    alert('🗑️ Logo eliminado');
-  } catch (e) { alert('❌ Error: ' + e.message); }
+  try { await apiRequest('/api/configuracion', 'PUT', { logoDataURL: '' }); logoDataURL = ''; mostrarLogo(); alert('🗑️ Logo eliminado'); }
+  catch (e) { alert('❌ Error: ' + e.message); }
 }
 
 // ============================================================
@@ -1964,7 +1901,6 @@ async function crearRespaldo() {
     alert('✅ Respaldo descargado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function restaurarRespaldo(input) {
   const file = input.files[0];
   if (!file) return;
@@ -1985,12 +1921,9 @@ async function restaurarRespaldo(input) {
 // EMPLEADOS
 // ============================================================
 async function cargarEmpleados() {
-  try {
-    empleadosCache = await apiRequest('/api/empleados');
-    renderEmpleados();
-  } catch (e) { document.getElementById('listaEmpleados').innerHTML = '<p class="text-red-500">Error al cargar empleados.</p>'; }
+  try { empleadosCache = await apiRequest('/api/empleados'); renderEmpleados(); }
+  catch (e) { document.getElementById('listaEmpleados').innerHTML = '<p class="text-red-500">Error al cargar empleados.</p>'; }
 }
-
 function renderEmpleados() {
   const cont = document.getElementById('listaEmpleados');
   cont.innerHTML = '';
@@ -1999,8 +1932,7 @@ function renderEmpleados() {
     const activo = e.activo !== 0 && e.activo !== false;
     cont.innerHTML += `
       <div class="border rounded p-3 bg-white flex justify-between items-center">
-        <div>
-          <b>${e.nombre}</b> — ${e.puesto || 'Sin puesto'}
+        <div><b>${e.nombre}</b> — ${e.puesto || 'Sin puesto'}
           ${activo ? '<span class="text-green-600 text-xs font-bold ml-2">● Activo</span>' : '<span class="text-red-600 text-xs font-bold ml-2">● Inactivo</span>'}
         </div>
         <div class="flex gap-2">
@@ -2010,7 +1942,6 @@ function renderEmpleados() {
       </div>`;
   });
 }
-
 function editarEmpleado(id) {
   const e = empleadosCache.find(x => x.id === id);
   if (!e) return;
@@ -2025,7 +1956,6 @@ function editarEmpleado(id) {
   document.getElementById('btnGuardarEmpleado').textContent = '💾 Actualizar Empleado';
   document.getElementById('btnCancelarEmpleado').classList.remove('hidden');
 }
-
 function cancelarEdicionEmpleado() {
   document.getElementById('idEditarEmpleado').value = '';
   document.getElementById('nombreEmpleado').value = '';
@@ -2038,7 +1968,6 @@ function cancelarEdicionEmpleado() {
   document.getElementById('btnGuardarEmpleado').textContent = 'Agregar Empleado';
   document.getElementById('btnCancelarEmpleado').classList.add('hidden');
 }
-
 async function guardarEmpleado() {
   const id = document.getElementById('idEditarEmpleado').value;
   const nombre = document.getElementById('nombreEmpleado').value.trim();
@@ -2047,56 +1976,43 @@ async function guardarEmpleado() {
   const payload = {
     nombre, puesto,
     activo: document.getElementById('activoEmpleado').checked ? 1 : 0,
-    lunes_entrada: document.getElementById('lunesEntrada').value,
-    lunes_salida: document.getElementById('lunesSalida').value,
-    martes_entrada: document.getElementById('martesEntrada').value,
-    martes_salida: document.getElementById('martesSalida').value,
-    miercoles_entrada: document.getElementById('miercolesEntrada').value,
-    miercoles_salida: document.getElementById('miercolesSalida').value,
-    jueves_entrada: document.getElementById('juevesEntrada').value,
-    jueves_salida: document.getElementById('juevesSalida').value,
-    viernes_entrada: document.getElementById('viernesEntrada').value,
-    viernes_salida: document.getElementById('viernesSalida').value,
-    sabado_entrada: document.getElementById('sabadoEntrada').value,
-    sabado_salida: document.getElementById('sabadoSalida').value
+    lunes_entrada: document.getElementById('lunesEntrada').value, lunes_salida: document.getElementById('lunesSalida').value,
+    martes_entrada: document.getElementById('martesEntrada').value, martes_salida: document.getElementById('martesSalida').value,
+    miercoles_entrada: document.getElementById('miercolesEntrada').value, miercoles_salida: document.getElementById('miercolesSalida').value,
+    jueves_entrada: document.getElementById('juevesEntrada').value, jueves_salida: document.getElementById('juevesSalida').value,
+    viernes_entrada: document.getElementById('viernesEntrada').value, viernes_salida: document.getElementById('viernesSalida').value,
+    sabado_entrada: document.getElementById('sabadoEntrada').value, sabado_salida: document.getElementById('sabadoSalida').value
   };
   try {
     if (id) await apiRequest(`/api/empleados/${id}`, 'PUT', payload);
     else await apiRequest('/api/empleados', 'POST', payload);
     empleadosCache = await apiRequest('/api/empleados');
-    renderEmpleados();
-    cancelarEdicionEmpleado();
-    alert('✅ Empleado guardado');
+    renderEmpleados(); cancelarEdicionEmpleado(); alert('✅ Empleado guardado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function eliminarEmpleado(id) {
   if (!confirm('¿Eliminar este empleado?')) return;
-  try {
-    await apiRequest(`/api/empleados/${id}`, 'DELETE');
-    empleadosCache = await apiRequest('/api/empleados');
-    renderEmpleados();
-    alert('🗑️ Eliminado');
-  } catch (e) { alert('❌ Error: ' + e.message); }
+  try { await apiRequest(`/api/empleados/${id}`, 'DELETE'); empleadosCache = await apiRequest('/api/empleados'); renderEmpleados(); alert('🗑️ Eliminado'); }
+  catch (e) { alert('❌ Error: ' + e.message); }
 }
 
 // ============================================================
-// ÓRDENES DE TRABAJO
+// ÓRDENES DE TRABAJO (CON BOTONES COMPLETOS)
 // ============================================================
 async function cargarOrdenes() {
   try {
     const ordenes = await apiRequest('/api/ordenes');
+    window.ordenesCache = ordenes;
     renderOrdenes(ordenes);
   } catch (e) { document.getElementById('listaOrdenes').innerHTML = '<p class="text-red-500">Error al cargar órdenes.</p>'; }
 }
-
 async function cargarOrdenesSilencioso() {
   try {
     const ordenes = await apiRequest('/api/ordenes');
+    window.ordenesCache = ordenes;
     renderOrdenes(ordenes);
   } catch (e) {}
 }
-
 function renderOrdenes(ordenes) {
   const cont = document.getElementById('listaOrdenes');
   const fEmp = document.getElementById('filtroOrdenEmpleado').value.toLowerCase().trim();
@@ -2116,6 +2032,8 @@ function renderOrdenes(ordenes) {
     const btnConcluir = o.estado === 'PENDIENTE'
       ? `<button onclick="abrirModalCaptura(${o.id}, ${o.solicitud_id})" class="bg-green-600 text-white px-3 py-1 rounded text-sm">✅ Capturar y Concluir</button>`
       : '';
+    const btnVer = `<button onclick="verOrden(${o.id})" class="btn-ver">👁️ Ver</button>`;
+    const btnEliminar = `<button onclick="eliminarOrden(${o.id})" class="btn-eliminar">🗑️ Eliminar</button>`;
     cont.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
         <div class="font-bold">Orden #${o.id} — ${o.empleado_nombre || 'Sin empleado'}</div>
@@ -2127,11 +2045,14 @@ function renderOrdenes(ordenes) {
           <div class="text-sm text-gray-600 mt-1">
             📅 ${o.fechaAtencion || '—'} | ⏰ ${o.horaInicio || '—'} → ${o.horaFin || '—'} | 👤 ${o.recibidoPor || '—'}
           </div>` : ''}
-        <div class="mt-2 flex gap-2">${btnConcluir}</div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          ${btnVer}
+          ${btnConcluir}
+          ${btnEliminar}
+        </div>
       </div>`;
   });
 }
-
 function limpiarFiltrosOrdenes() {
   document.getElementById('filtroOrdenEmpleado').value = '';
   document.getElementById('filtroOrdenSolicitante').value = '';
@@ -2139,6 +2060,61 @@ function limpiarFiltrosOrdenes() {
   cargarOrdenes();
 }
 
+// ============================================================
+// VER ORDEN (modal de vista previa)
+// ============================================================
+function verOrden(id) {
+  const o = (window.ordenesCache || []).find(x => x.id === id);
+  if (!o) { alert('⚠️ No se encontró la orden. Refresca la página.'); return; }
+  const html = `
+    <div class="header-impresion">
+      ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
+      <div>
+        <div class="titulo-principal">Orden de Trabajo</div>
+        <div class="subtitulo-header">Folio: OT-${o.id}</div>
+        <div class="folio-header">Solicitud vinculada: #${o.solicitud_id}</div>
+      </div>
+    </div>
+    <table>
+      <tr><td>Empleado asignado</td><td>${o.empleado_nombre || '—'}</td></tr>
+      <tr><td>Estado</td><td>${o.estado === 'CONCLUIDO' ? '✅ Concluida' : '⏳ Pendiente'}</td></tr>
+      <tr><td>Solicitante</td><td>${o.solicitante || '—'}</td></tr>
+      <tr><td>Área</td><td>${o.area || '—'}</td></tr>
+      <tr><td>Descripción</td><td class="descripcion-celda">${o.descripcion || '—'}</td></tr>
+      ${o.fechaAtencion ? `<tr><td>Fecha de atención</td><td>${o.fechaAtencion}</td></tr>` : ''}
+      ${o.horaInicio ? `<tr><td>Hora inicio</td><td>${o.horaInicio}</td></tr>` : ''}
+      ${o.horaFin ? `<tr><td>Hora fin</td><td>${o.horaFin}</td></tr>` : ''}
+      ${o.recibidoPor ? `<tr><td>Recibido por</td><td>${o.recibidoPor}</td></tr>` : ''}
+    </table>
+    <div class="firmas">
+      <div class="firma-item"><div class="firma-nombre">${o.empleado_nombre || '—'}</div><div class="linea"></div><div class="firma-cargo">Empleado</div></div>
+      <div class="firma-item"><div class="firma-nombre">${nombreTitular()}</div><div class="linea"></div><div class="firma-cargo">${cargoResponsableMantenimiento()}</div></div>
+    </div>
+    <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>OT-${o.id}</span></div>`;
+  vistaPreviaActual = { tipo: 'orden', id };
+  document.getElementById('vistaPreviaContenido').innerHTML = html;
+  document.getElementById('modalVistaPrevia').classList.add('activo');
+}
+
+// ============================================================
+// ELIMINAR ORDEN
+// ============================================================
+async function eliminarOrden(id) {
+  const o = (window.ordenesCache || []).find(x => x.id === id);
+  const folio = o ? `OT-${o.id} (${o.empleado_nombre || 'empleado'})` : `#${id}`;
+  if (!confirm(`⚠️ ¿Eliminar la orden ${folio}?\n\nEsta acción no se puede deshacer.`)) return;
+  try {
+    await apiRequest(`/api/ordenes/${id}`, 'DELETE');
+    await cargarDatosIniciales();
+    await cargarOrdenes();
+    alert('🗑️ Orden eliminada');
+    recargarVistaActual();
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
+// ============================================================
+// CAPTURA Y CONCLUSIÓN DE ORDEN
+// ============================================================
 function abrirModalCaptura(ordenId, solicitudId) {
   document.getElementById('capturaOrdenId').value = ordenId;
   document.getElementById('capturaSolicitudId').value = solicitudId;
@@ -2149,12 +2125,10 @@ function abrirModalCaptura(ordenId, solicitudId) {
   document.getElementById('modalCapturaOrden').classList.remove('hidden');
   document.getElementById('modalCapturaOrden').classList.add('flex');
 }
-
 function cerrarModalCaptura() {
   document.getElementById('modalCapturaOrden').classList.add('hidden');
   document.getElementById('modalCapturaOrden').classList.remove('flex');
 }
-
 async function guardarCapturaOrden() {
   const id = parseInt(document.getElementById('capturaOrdenId').value);
   const solicitudId = parseInt(document.getElementById('capturaSolicitudId').value);
@@ -2165,9 +2139,7 @@ async function guardarCapturaOrden() {
   if (!fechaAtencion || !horaInicio || !horaFin || !recibidoPor) { alert('⚠️ Completa todos los campos'); return; }
   try {
     await apiRequest(`/api/ordenes/${id}`, 'PUT', {
-      fechaAtencion, horaInicio, horaFin, recibidoPor,
-      solicitud_id: solicitudId,
-      concluidoPor: usuarioActivo.nombre
+      fechaAtencion, horaInicio, horaFin, recibidoPor, solicitud_id: solicitudId, concluidoPor: usuarioActivo.nombre
     });
     cerrarModalCaptura();
     await cargarDatosIniciales();
@@ -2189,7 +2161,6 @@ async function cargarIncidencias() {
     renderIncidencias();
   } catch (e) { document.getElementById('listaIncidencias').innerHTML = '<p class="text-red-500">Error al cargar.</p>'; }
 }
-
 function renderIncidencias() {
   const cont = document.getElementById('listaIncidencias');
   cont.innerHTML = '';
@@ -2215,7 +2186,6 @@ function renderIncidencias() {
       </div>`;
   });
 }
-
 function cambiarCamposIncidencia() {
   const tipo = document.getElementById('incidenciaTipo').value;
   document.getElementById('camposFechas').classList.add('hidden');
@@ -2223,13 +2193,9 @@ function cambiarCamposIncidencia() {
   document.getElementById('camposHorasEntrada').classList.add('hidden');
   document.getElementById('camposHorasSalida').classList.add('hidden');
   document.getElementById('camposHorasJornada').classList.add('hidden');
-  if (tipo === 'Vacaciones' || tipo === 'Incapacidad' || tipo === 'Permiso por días') {
-    document.getElementById('camposFechas').classList.remove('hidden');
-  } else if (tipo === 'Permiso por horas') {
-    document.getElementById('camposModalidadHoras').classList.remove('hidden');
-  }
+  if (tipo === 'Vacaciones' || tipo === 'Incapacidad' || tipo === 'Permiso por días') document.getElementById('camposFechas').classList.remove('hidden');
+  else if (tipo === 'Permiso por horas') document.getElementById('camposModalidadHoras').classList.remove('hidden');
 }
-
 function cambiarModalidadHoras() {
   const m = document.getElementById('incidenciaModalidadHoras').value;
   document.getElementById('camposHorasEntrada').classList.add('hidden');
@@ -2239,7 +2205,6 @@ function cambiarModalidadHoras() {
   else if (m === 'salida') document.getElementById('camposHorasSalida').classList.remove('hidden');
   else if (m === 'jornada') document.getElementById('camposHorasJornada').classList.remove('hidden');
 }
-
 async function guardarIncidencia() {
   const idEditar = document.getElementById('idEditarIncidencia').value;
   const empleado_id = parseInt(document.getElementById('incidenciaEmpleado').value);
@@ -2258,17 +2223,13 @@ async function guardarIncidencia() {
   };
   const emp = empleadosCache.find(e => e.id === empleado_id);
   const dur = calcularDuracionPermiso(payload, emp);
-  payload.duracion_minutos = dur.minutos;
-  payload.duracion_texto = dur.texto;
+  payload.duracion_minutos = dur.minutos; payload.duracion_texto = dur.texto;
   try {
     if (idEditar) await apiRequest(`/api/incidencias/${idEditar}`, 'PUT', payload);
     else await apiRequest('/api/incidencias', 'POST', payload);
-    await cargarIncidencias();
-    cancelarEdicionIncidencia();
-    alert('✅ Incidencia guardada');
+    await cargarIncidencias(); cancelarEdicionIncidencia(); alert('✅ Incidencia guardada');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 function editarIncidencia(id) {
   const i = incidenciasCache.find(x => x.id === id);
   if (!i) return;
@@ -2284,13 +2245,11 @@ function editarIncidencia(id) {
   document.getElementById('incidenciaHoraSalidaJornada').value = i.hora_salida || '';
   document.getElementById('incidenciaHoraRegreso').value = i.hora_regreso || '';
   document.getElementById('incidenciaMotivo').value = i.motivo || '';
-  cambiarCamposIncidencia();
-  cambiarModalidadHoras();
+  cambiarCamposIncidencia(); cambiarModalidadHoras();
   document.getElementById('tituloFormIncidencia').textContent = '✏️ Editar Incidencia';
   document.getElementById('btnGuardarIncidencia').textContent = '💾 Guardar Cambios';
   document.getElementById('btnCancelarIncidencia').classList.remove('hidden');
 }
-
 function cancelarEdicionIncidencia() {
   document.getElementById('idEditarIncidencia').value = '';
   document.getElementById('incidenciaFecha').value = '';
@@ -2307,7 +2266,6 @@ function cancelarEdicionIncidencia() {
   document.getElementById('btnGuardarIncidencia').textContent = 'Agregar Incidencia';
   document.getElementById('btnCancelarIncidencia').classList.add('hidden');
 }
-
 async function eliminarIncidencia(id) {
   if (!confirm('¿Eliminar esta incidencia?')) return;
   try { await apiRequest(`/api/incidencias/${id}`, 'DELETE'); await cargarIncidencias(); alert('🗑️ Eliminada'); }
@@ -2327,7 +2285,6 @@ function agregarArticuloCompra() {
     <button onclick="this.parentElement.remove()" class="bg-red-100 px-2 py-1 rounded text-sm">✕</button>`;
   cont.appendChild(div);
 }
-
 async function guardarOrdenCompra() {
   const proveedor_id = parseInt(document.getElementById('compraProveedor').value);
   const solicitado_por = document.getElementById('compraSolicitadoPor').value.trim();
@@ -2339,28 +2296,20 @@ async function guardarOrdenCompra() {
   })).filter(a => a.articulo);
   if (!articulos.length) { alert('⚠️ Agrega al menos un artículo'); return; }
   try {
-    const resp = await apiRequest('/api/compras', 'POST', {
-      proveedor_id, solicitado_por, observaciones, articulos,
-      fecha: new Date().toISOString().split('T')[0]
-    });
+    const resp = await apiRequest('/api/compras', 'POST', { proveedor_id, solicitado_por, observaciones, articulos, fecha: new Date().toISOString().split('T')[0] });
     alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
     document.getElementById('listaArticulosCompra').innerHTML = '';
     document.getElementById('compraObservaciones').value = '';
     cargarCompras();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function cargarCompras() {
-  try {
-    const compras = await apiRequest('/api/compras');
-    renderCompras(compras);
-  } catch (e) { document.getElementById('listaCompras').innerHTML = '<p class="text-red-500">Error al cargar compras.</p>'; }
+  try { const compras = await apiRequest('/api/compras'); renderCompras(compras); }
+  catch (e) { document.getElementById('listaCompras').innerHTML = '<p class="text-red-500">Error al cargar compras.</p>'; }
 }
-
 async function cargarComprasSilencioso() {
   try { const compras = await apiRequest('/api/compras'); renderCompras(compras); } catch (e) {}
 }
-
 function renderCompras(compras) {
   const cont = document.getElementById('listaCompras');
   const fProv = document.getElementById('filtroCompraProveedor').value.toLowerCase().trim();
@@ -2380,20 +2329,16 @@ function renderCompras(compras) {
         <div class="text-sm text-gray-600">Solicitó: <b>${c.solicitado_por || '—'}</b> | Fecha: ${c.fecha || '—'}</div>
         <ul class="text-sm mt-1 list-disc list-inside">${arts}</ul>
         ${c.observaciones ? `<div class="text-sm mt-1">📝 ${c.observaciones}</div>` : ''}
-        <div class="mt-2">
-          <button onclick="eliminarCompra(${c.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button>
-        </div>
+        <div class="mt-2"><button onclick="eliminarCompra(${c.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button></div>
       </div>`;
   });
 }
-
 function limpiarFiltrosCompras() {
   document.getElementById('filtroCompraProveedor').value = '';
   document.getElementById('filtroCompraSolicitante').value = '';
   document.getElementById('filtroCompraFecha').value = '';
   cargarCompras();
 }
-
 async function eliminarCompra(id) {
   if (!confirm('¿Eliminar esta compra?')) return;
   try { await apiRequest(`/api/compras/${id}`, 'DELETE'); await cargarCompras(); alert('🗑️ Eliminada'); }
@@ -2410,7 +2355,6 @@ async function cargarSecciones() {
     sel.innerHTML = secciones.map(s => `<option value="${s.nombre}">${s.nombre}</option>`).join('');
   } catch (e) {}
 }
-
 async function cargarListaSecciones() {
   try {
     const secciones = await apiRequest('/api/secciones');
@@ -2425,19 +2369,16 @@ async function cargarListaSecciones() {
     });
   } catch (e) {}
 }
-
 async function guardarSeccion() {
   const nombre = document.getElementById('nuevaSeccionNombre').value.trim();
   if (!nombre) return;
   try {
     await apiRequest('/api/secciones', 'POST', { nombre });
     document.getElementById('nuevaSeccionNombre').value = '';
-    await cargarListaSecciones();
-    await cargarSecciones();
+    await cargarListaSecciones(); await cargarSecciones();
     alert('✅ Sección agregada');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function eliminarSeccion(id) {
   if (!confirm('¿Eliminar esta sección?')) return;
   try { await apiRequest(`/api/secciones/${id}`, 'DELETE'); await cargarListaSecciones(); await cargarSecciones(); alert('🗑️ Eliminada'); }
@@ -2454,7 +2395,6 @@ async function cargarProveedores() {
     sel.innerHTML = proveedores.map(p => `<option value="${p.id}">${p.nombre}</option>`).join('');
   } catch (e) {}
 }
-
 async function cargarListaProveedores() {
   try {
     const proveedores = await apiRequest('/api/proveedores');
@@ -2469,19 +2409,16 @@ async function cargarListaProveedores() {
     });
   } catch (e) {}
 }
-
 async function guardarProveedor() {
   const nombre = document.getElementById('nuevoProveedorNombre').value.trim();
   if (!nombre) return;
   try {
     await apiRequest('/api/proveedores', 'POST', { nombre });
     document.getElementById('nuevoProveedorNombre').value = '';
-    await cargarListaProveedores();
-    await cargarProveedores();
+    await cargarListaProveedores(); await cargarProveedores();
     alert('✅ Proveedor agregado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function eliminarProveedor(id) {
   if (!confirm('¿Eliminar este proveedor?')) return;
   try { await apiRequest(`/api/proveedores/${id}`, 'DELETE'); await cargarListaProveedores(); await cargarProveedores(); alert('🗑️ Eliminado'); }
@@ -2498,14 +2435,12 @@ function verSolicitud(id) {
   document.getElementById('vistaPreviaContenido').innerHTML = generarHTMLSolicitud(s);
   document.getElementById('modalVistaPrevia').classList.add('activo');
 }
-
 function imprimirSolicitud(id) {
   const s = solicitudes.find(x => x.id === id);
   if (!s) return;
   document.getElementById('formatoImpresion').innerHTML = generarHTMLSolicitud(s);
   window.print();
 }
-
 function generarHTMLSolicitud(s) {
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
   return `
@@ -2535,15 +2470,12 @@ function generarHTMLSolicitud(s) {
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio #${s.id}</span></div>`;
 }
-
 function imprimirDesdeVistaPrevia() {
   if (!vistaPreviaActual) return;
-  if (vistaPreviaActual.tipo === 'solicitud') {
-    const s = solicitudes.find(x => x.id === vistaPreviaActual.id);
-    if (s) { document.getElementById('formatoImpresion').innerHTML = generarHTMLSolicitud(s); window.print(); }
-  }
+  const cont = document.getElementById('vistaPreviaContenido');
+  document.getElementById('formatoImpresion').innerHTML = cont.innerHTML;
+  window.print();
 }
-
 function cerrarVistaPrevia() {
   document.getElementById('modalVistaPrevia').classList.remove('activo');
   vistaPreviaActual = null;
@@ -2555,26 +2487,20 @@ function cerrarVistaPrevia() {
 function exportarExcelAnalisis() {
   try {
     const wb = XLSX.utils.book_new();
-
     const solSheet = XLSX.utils.json_to_sheet(solicitudes.map(s => ({
       ID: s.id, Tipo: s.tipo, Área: s.area, Solicitante: s.solicitante,
       Descripción: s.descripcion, Estado: s.estado,
-      'Fecha solicitud': s.fechaSolicitud,
-      'Fecha evento': s.fechaEvento || '',
-      'Nombre evento': s.nombreEvento || '',
-      'Lugar evento': s.lugarEvento || '',
+      'Fecha solicitud': s.fechaSolicitud, 'Fecha evento': s.fechaEvento || '',
+      'Nombre evento': s.nombreEvento || '', 'Lugar evento': s.lugarEvento || '',
       'Departamentos': (s.departamentos || []).join(', '),
-      'Autorizó': s.autorizadoPor || '',
-      'Concluyó': s.concluidoPor || '',
+      'Autorizó': s.autorizadoPor || '', 'Concluyó': s.concluidoPor || '',
       'Fecha creación': s.fecha_creacion || ''
     })));
     XLSX.utils.book_append_sheet(wb, solSheet, 'Solicitudes');
-
     XLSX.writeFile(wb, `reporte_${new Date().toISOString().slice(0, 10)}.xlsx`);
     alert('✅ Excel descargado');
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
 async function resetCicloEscolar() {
   if (!confirm('⚠️ ESTO BORRARÁ TODAS LAS SOLICITUDES, ÓRDENES, INCIDENCIAS Y COMPRAS.\n\n¿Descargaste el respaldo primero?\n\n¿Continuar?')) return;
   const conf = prompt('Escribe: RESET-CICLO');
