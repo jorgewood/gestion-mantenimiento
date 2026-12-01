@@ -2019,7 +2019,7 @@ function imprimirOrden(id) {
     alert('⚠️ No se encontró la orden. Refresca la página.');
     return;
   }
-  // Se generan los campos en blanco para que el empleado los llene a mano
+  // Solo van en blanco: fecha de atención, hora inicio, hora fin, recibido por
   const html = `
     <div class="header-impresion">
       ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
@@ -2038,11 +2038,10 @@ function imprimirOrden(id) {
       <tr><td>Hora de inicio</td><td>&nbsp;</td></tr>
       <tr><td>Hora de finalización</td><td>&nbsp;</td></tr>
       <tr><td>Recibido por (nombre y firma)</td><td>&nbsp;</td></tr>
-      <tr><td>Observaciones del servicio</td><td>&nbsp;</td></tr>
     </table>
     <div class="firmas">
       <div class="firma-item">
-        <div class="firma-nombre">&nbsp;</div>
+        <div class="firma-nombre">${o.empleado_nombre || '—'}</div>
         <div class="linea"></div>
         <div class="firma-cargo">Empleado que atiende</div>
       </div>
@@ -2056,11 +2055,11 @@ function imprimirOrden(id) {
       <span>Sistema de Mantenimiento</span>
       <span>OT-${o.id}</span>
     </div>`;
-  // Se imprime directamente (no abre modal, va directo a la impresora)
+  // Se imprime directamente
   document.getElementById('formatoImpresion').innerHTML = html;
   window.print();
 }
-
+  
 // ============================================================
 // ELIMINAR ORDEN
 // ============================================================
