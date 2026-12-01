@@ -76,7 +76,6 @@
     #formatoImpresion td, #formatoImpresion th { border: 1px solid #d1d5db; padding: 7px; font-size: 13px; text-align: left; }
     #formatoImpresion td:first-child { background: #f3f4f6; font-weight: 700; width: 32%; }
 
-    /* 🆕 Respetar saltos de línea en la descripción */
     #formatoImpresion td.descripcion-celda,
     #vistaPreviaContenido td.descripcion-celda {
       white-space: pre-wrap;
@@ -94,7 +93,6 @@
     .depto-dropdown { position: relative; }
     .depto-menu { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 30; padding: 8px; margin-top: 4px; }
 
-    /* 🆕 Modal de vista previa */
     #modalVistaPrevia {
       display: none;
       position: fixed;
@@ -599,7 +597,7 @@
   </div>
 </div>
 
-<!-- 🆕 Modal de vista previa -->
+<!-- Modal de vista previa -->
 <div id="modalVistaPrevia">
   <div class="barraVistaPrevia">
     <div class="font-bold text-colegio-azul">👁️ Vista previa del documento</div>
@@ -631,7 +629,7 @@ let tabRedesActiva = 'servicio';
 let intervaloRefresco = null;
 let incidenciasCache = [];
 let empleadosCache = [];
-let vistaPreviaActualId = null;
+let vistaPreviaActual = null; // { tipo: 'solicitud' | 'orden', id: number }
 
 // ============================================================
 // HELPERS
@@ -1092,7 +1090,6 @@ async function guardarSolicitud() {
       const original = solicitudes.find(x => x.id === idEditar);
       let nuevoEstado = original.estado;
       if (original.estado === 'DESBLOQUEADA') {
-        // Al reenviar una desbloqueada, regresa a PENDIENTE_PROYECTOS (o APROBADA si es supervisor)
         if (!puedeAutoAprobar) { nuevoEstado = 'PENDIENTE_PROYECTOS'; datos.autorizadoPor = null; }
         else { nuevoEstado = 'APROBADA'; datos.autorizadoPor = usuarioActivo.nombre; datos.fechaAutorizacion = new Date().toISOString(); }
       } else if (original.estado === 'APROBADA' && puedeAutoAprobar) {
@@ -1149,7 +1146,7 @@ function cambiarTabRedes(tipo) {
 }
 
 // ============================================================
-// MIS SOLICITUDES — Cambio 1: bloqueo de PENDIENTE_PROYECTOS para el creador
+// MIS SOLICITUDES
 // ============================================================
 function cargarMisSolicitudes() {
   const lista = document.getElementById('listaMisSolicitudes');
@@ -1182,17 +1179,12 @@ function cargarMisSolicitudes() {
     else if (s.estado === 'EVENTO_CONCLUIDO') { est = '✅ Concluida'; }
     else if (s.estado === 'RECHAZADA') est = '🔴 Rechazada';
 
-    // 🆕 CAMBIO 1: el botón "Modificar" SOLO aparece si:
-    //    - La solicitud está DESBLOQUEADA (el supervisor la liberó para que el creador la edite), o
-    //    - Es supervisor de Proyectos (puede modificar sus propias solicitudes sin desbloqueo)
     let botonModificar = '';
     if (esSupervisorProyectos) {
-      // Supervisor: puede modificar cualquier estado excepto RECHAZADA (misma lógica que ya existía)
       if (s.estado !== 'RECHAZADA') {
         botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
       }
     } else {
-      // Operador: SOLO puede modificar si está DESBLOQUEADA
       if (s.estado === 'DESBLOQUEADA') {
         botonModificar = `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>`;
       }
@@ -1285,7 +1277,6 @@ function cargarBandejaProyectos() {
       botones += `<button onclick="eliminarSolicitud(${s.id})" class="btn-eliminar">🗑️ Eliminar</button>`;
       botones += `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>`;
     }
-    // 🆕 Si está APROBADA, el supervisor también puede "Modificar manteniendo autorización"
     if (s.estado === 'APROBADA' && p.includes('proyectos')) {
       botones += `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded">✏️ Modificar (mantiene autorización)</button>`;
     }
@@ -1489,7 +1480,6 @@ function editarSolicitud(id) {
     return;
   }
 
-  // 🆕 CAMBIO 1: el creador (operador) SOLO puede modificar si está DESBLOQUEADA
   if (!esSupervisor) {
     if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
     if (s.estado === 'DESBLOQUEADA' && esCreador) { cargarDatosEdicion(s); return; }
@@ -1505,7 +1495,6 @@ function editarSolicitud(id) {
     return;
   }
 
-  // Supervisores: misma lógica que antes
   if (s.estado === 'APROBADA' || esConcluida(s.estado)) { if (confirm('⚠️ Esta solicitud ya está autorizada/concluida.\n\n¿Deseas abrir el editor para modificarla de todos modos?')) cargarDatosEdicion(s); return; }
   cargarDatosEdicion(s);
 }
@@ -2083,6 +2072,7 @@ function cargarOrdenes() {
         <div class="text-sm mt-1">${o.descripcion} (${o.area})</div>
         <div class="mt-2 text-xs text-gray-500">Solicitante: ${o.solicitante} | Creada el: ${formatearFechaLocal(o.fecha_creacion)}</div>
         <div class="mt-3 flex gap-2 flex-wrap">
+          <button onclick="verOrdenTrabajo(${o.id})" class="btn-ver">👁️ Ver</button>
           <button onclick="imprimirOrdenTrabajo(${o.id})" class="bg-gray-600 text-white px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
           ${o.estado !== 'CONCLUIDO' ? `<button onclick="capturarOrden(${o.id}, ${o.solicitud_id})" class="bg-green-600 text-white px-3 py-1 rounded text-sm">✅ Capturar y Concluir</button>` : '<span class="text-green-600 font-bold text-sm self-center">✅ Concluida</span>'}
           <button onclick="eliminarOrden(${o.id})" class="bg-red-600 text-white px-3 py-1 rounded text-sm">🗑️ Eliminar</button>
@@ -2109,6 +2099,7 @@ async function cargarOrdenesSilencioso() {
         <div class="text-sm mt-1">${o.descripcion} (${o.area})</div>
         <div class="mt-2 text-xs text-gray-500">Creada el: ${formatearFechaLocal(o.fecha_creacion)}</div>
         <div class="mt-3 flex gap-2 flex-wrap">
+          <button onclick="verOrdenTrabajo(${o.id})" class="btn-ver">👁️ Ver</button>
           <button onclick="imprimirOrdenTrabajo(${o.id})" class="bg-gray-600 text-white px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
           ${o.estado !== 'CONCLUIDO' ? `<button onclick="capturarOrden(${o.id}, ${o.solicitud_id})" class="bg-green-600 text-white px-3 py-1 rounded text-sm">✅ Capturar y Concluir</button>` : '<span class="text-green-600 font-bold text-sm self-center">✅ Concluida</span>'}
           <button onclick="eliminarOrden(${o.id})" class="bg-red-600 text-white px-3 py-1 rounded text-sm">🗑️ Eliminar</button>
@@ -2486,7 +2477,7 @@ async function eliminarProveedor(id) {
 }
 
 // ============================================================
-// 🆕 VISTA PREVIA (sin imprimir) + respeta saltos de línea
+// VISTA PREVIA
 // ============================================================
 function construirHTMLSolicitud(s) {
   const usuarioAutorizador = Object.values(usuarios).find(u => u.nombre === s.autorizadoPor);
@@ -2526,24 +2517,90 @@ function construirHTMLSolicitud(s) {
     </div>`;
 }
 
+function construirHTMLOrden(o) {
+  const esConcluida = o.estado === 'CONCLUIDO';
+  const lineaVacia = '_______________________________';
+
+  const filaFechaAtencion = esConcluida && o.fechaAtencion
+    ? `<tr><td>Fecha de atención</td><td>${o.fechaAtencion}</td></tr>`
+    : `<tr><td>Fecha de atención</td><td>${lineaVacia}</td></tr>`;
+
+  const filaHoraInicio = esConcluida && o.horaInicio
+    ? `<tr><td>Hora inicio</td><td>${o.horaInicio}</td></tr>`
+    : `<tr><td>Hora inicio</td><td>${lineaVacia}</td></tr>`;
+
+  const filaHoraFin = esConcluida && o.horaFin
+    ? `<tr><td>Hora fin</td><td>${o.horaFin}</td></tr>`
+    : `<tr><td>Hora fin</td><td>${lineaVacia}</td></tr>`;
+
+  const filaRecibidoPor = esConcluida && o.recibidoPor
+    ? `<tr><td>Recibido por</td><td>${o.recibidoPor}</td></tr>`
+    : `<tr><td>Recibido por</td><td>${lineaVacia}</td></tr>`;
+
+  const nombreRecibio = esConcluida && o.recibidoPor ? o.recibidoPor : 'Nombre y Firma';
+
+  return `
+    <div class="header-impresion">${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}<div><div class="titulo-principal">Orden de Trabajo</div><div class="subtitulo-header">${nombreTitular()}</div><div class="folio-header">Orden #${o.id} - Solicitud #${o.solicitud_id}</div></div></div>
+    <table>
+      <tr><td>Asignado a</td><td>${o.empleado_nombre || '—'}</td></tr>
+      <tr><td>Descripción</td><td class="descripcion-celda">${o.descripcion || ''}</td></tr>
+      <tr><td>Área</td><td>${o.area || ''}</td></tr>
+      <tr><td>Solicitante</td><td>${o.solicitante || ''}</td></tr>
+      <tr><td>Estado</td><td>${o.estado}</td></tr>
+      ${filaFechaAtencion}
+      ${filaHoraInicio}
+      ${filaHoraFin}
+      ${filaRecibidoPor}
+    </table>
+    <div class="firmas" style="margin-top: 80px;">
+      <div class="firma-item">
+        <div class="firma-nombre">${o.empleado_nombre || ''}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Técnico de Mantenimiento</div>
+      </div>
+      <div class="firma-item">
+        <div class="firma-nombre">${nombreRecibio}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Recibió</div>
+      </div>
+    </div>
+    <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Generado: ${new Date().toLocaleString('es-MX')}</span></div>`;
+}
+
 function verSolicitud(id) {
   const s = solicitudes.find(x => x.id === id);
   if (!s) { alert('⚠️ Solicitud no encontrada'); return; }
-  vistaPreviaActualId = id;
+  vistaPreviaActual = { tipo: 'solicitud', id: id };
   document.getElementById('vistaPreviaContenido').innerHTML = construirHTMLSolicitud(s);
   document.getElementById('modalVistaPrevia').classList.add('activo');
   document.body.style.overflow = 'hidden';
 }
 
+async function verOrdenTrabajo(id) {
+  try {
+    const ordenes = await apiRequest('/api/ordenes');
+    const o = ordenes.find(x => x.id === id);
+    if (!o) { alert('⚠️ Orden no encontrada'); return; }
+    vistaPreviaActual = { tipo: 'orden', id: id };
+    document.getElementById('vistaPreviaContenido').innerHTML = construirHTMLOrden(o);
+    document.getElementById('modalVistaPrevia').classList.add('activo');
+    document.body.style.overflow = 'hidden';
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
 function cerrarVistaPrevia() {
   document.getElementById('modalVistaPrevia').classList.remove('activo');
   document.body.style.overflow = '';
-  vistaPreviaActualId = null;
+  vistaPreviaActual = null;
 }
 
 function imprimirDesdeVistaPrevia() {
-  if (!vistaPreviaActualId) return;
-  imprimirSolicitud(vistaPreviaActualId);
+  if (!vistaPreviaActual) return;
+  if (vistaPreviaActual.tipo === 'solicitud') {
+    imprimirSolicitud(vistaPreviaActual.id);
+  } else if (vistaPreviaActual.tipo === 'orden') {
+    imprimirOrdenTrabajo(vistaPreviaActual.id);
+  }
 }
 
 document.getElementById('modalVistaPrevia').addEventListener('click', (e) => {
@@ -2570,24 +2627,7 @@ async function imprimirOrdenTrabajo(id) {
   const ordenes = await apiRequest('/api/ordenes');
   const o = ordenes.find(x => x.id === id);
   if (!o) return;
-  document.getElementById('formatoImpresion').innerHTML = `
-    <div class="header-impresion">${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}<div><div class="titulo-principal">Orden de Trabajo</div><div class="subtitulo-header">${nombreTitular()}</div><div class="folio-header">Orden #${o.id} - Solicitud #${o.solicitud_id}</div></div></div>
-    <table>
-      <tr><td>Asignado a</td><td>${o.empleado_nombre || '—'}</td></tr>
-      <tr><td>Descripción</td><td>${o.descripcion || ''}</td></tr>
-      <tr><td>Área</td><td>${o.area || ''}</td></tr>
-      <tr><td>Solicitante</td><td>${o.solicitante || ''}</td></tr>
-      <tr><td>Estado</td><td>${o.estado}</td></tr>
-      ${o.fechaAtencion ? `<tr><td>Fecha de atención</td><td>${o.fechaAtencion}</td></tr>` : ''}
-      ${o.horaInicio ? `<tr><td>Hora inicio</td><td>${o.horaInicio}</td></tr>` : ''}
-      ${o.horaFin ? `<tr><td>Hora fin</td><td>${o.horaFin}</td></tr>` : ''}
-      <tr><td>Recibido por</td><td>${o.recibidoPor || '_______________________________'}</td></tr>
-    </table>
-    <div class="firmas" style="margin-top: 80px;">
-      <div class="firma-item"><div class="firma-nombre">${o.empleado_nombre || ''}</div><div class="linea"></div><div class="firma-cargo">Técnico de Mantenimiento</div></div>
-      <div class="firma-item"><div class="firma-nombre">${o.recibidoPor || nombreTitular()}</div><div class="linea"></div><div class="firma-cargo">Recibió</div></div>
-    </div>
-    <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Generado: ${new Date().toLocaleString('es-MX')}</span></div>`;
+  document.getElementById('formatoImpresion').innerHTML = construirHTMLOrden(o);
   window.print();
 }
 
