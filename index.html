@@ -2019,7 +2019,9 @@ function imprimirOrden(id) {
     alert('⚠️ No se encontró la orden. Refresca la página.');
     return;
   }
+  
   // Solo van en blanco: fecha de atención, hora inicio, hora fin, recibido por
+  // El resto se llena con los datos de la orden/solicitud
   const html = `
     <div class="header-impresion">
       ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
@@ -2055,10 +2057,9 @@ function imprimirOrden(id) {
       <span>Sistema de Mantenimiento</span>
       <span>OT-${o.id}</span>
     </div>`;
-  // Se imprime directamente
   document.getElementById('formatoImpresion').innerHTML = html;
   window.print();
-} 
+}
   
 // ============================================================
 // ELIMINAR ORDEN
