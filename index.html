@@ -1862,678 +1862,6 @@ async function confirmarGenerarOrdenesMultiples() {
 }
 
 // ============================================================
-// EMPLEADOS
-// ============================================================
-async function cargarEmpleados() {
-  try { empleadosCache = await apiRequest('/api/empleados'); renderEmpleados(); }
-  catch (e) { document.getElementById('listaEmpleados').innerHTML = '<p class="text-red-500">Error al cargar empleados.</p>'; }
-}
-function renderEmpleados() {
-  const cont = document.getElementById('listaEmpleados');
-  cont.innerHTML = '';
-  if (!empleadosCache.length) { cont.innerHTML = '<p class="text-gray-500">No hay empleados registrados.</p>'; return; }
-  empleadosCache.forEach(e => {
-    const activo = e.activo !== 0 && e.activo !== false;
-    cont.innerHTML += `
-      <div class="border rounded p-3 bg-white flex justify-between items-center">
-        <div><b>${e.nombre}</b> — ${e.puesto || 'Sin puesto'}
-          ${activo ? '<span class="text-green-600 text-xs font-bold ml-2">● Activo</span>' : '<span class="text-red-600 text-xs font-bold ml-2">● Inactivo</span>'}
-        </div>
-        <div class="flex gap-2">
-          <button onclick="editarEmpleado(${e.id})" class="btn-editar-usuario">✏️ Editar</button>
-          <button onclick="eliminarEmpleado(${e.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button>
-        </div>
-      </div>`;
-  });
-}
-function editarEmpleado(id) {
-  const e = empleadosCache.find(x => x.id === id);
-  if (!e) return;
-  document.getElementById('idEditarEmpleado').value = e.id;
-  document.getElementById('nombreEmpleado').value = e.nombre;
-  document.getElementById('puestoEmpleado').value = e.puesto || '';
-  ['lunes','martes','miercoles','jueves','viernes','sabado'].forEach(d => {
-    document.getElementById(d + 'Entrada').value = e[d + '_entrada'] || '';
-    document.getElementById(d + 'Salida').value = e[d + '_salida'] || '';
-  });
-  document.getElementById('activoEmpleado').checked = (e.activo !== 0 && e.activo !== false);
-  document.getElementById('btnGuardarEmpleado').textContent = '💾 Actualizar Empleado';
-  document.getElementById('btnCancelarEmpleado').classList.remove('hidden');
-}
-function cancelarEdicionEmpleado() {
-  document.getElementById('idEditarEmpleado').value = '';
-  document.getElementById('nombreEmpleado').value = '';
-  document.getElementById('puestoEmpleado').value = '';
-  ['lunes','martes','miercoles','jueves','viernes','sabado'].forEach(d => {
-    document.getElementById(d + 'Entrada').value = '';
-    document.getElementById(d + 'Salida').value = '';
-  });
-  document.getElementById('activoEmpleado').checked = true;
-  document.getElementById('btnGuardarEmpleado').textContent = 'Agregar Empleado';
-  document.getElementById('btnCancelarEmpleado').classList.add('hidden');
-}
-async function guardarEmpleado() {
-  const id = document.getElementById('idEditarEmpleado').value;
-  const nombre = document.getElementById('nombreEmpleado').value.trim();
-  const puesto = document.getElementById('puestoEmpleado').value.trim();
-  if (!nombre) { alert('⚠️ El nombre es obligatorio'); return; }
-  const payload = {
-    nombre, puesto,
-    activo: document.getElementById('activoEmpleado').checked ? 1 : 0,
-    lunes_entrada: document.getElementById('lunesEntrada').value, lunes_salida: document.getElementById('lunesSalida').value,
-    martes_entrada: document.getElementById('martesEntrada').value, martes_salida: document.getElementById('martesSalida').value,
-    miercoles_entrada: document.getElementById('miercolesEntrada').value, miercoles_salida: document.getElementById('miercolesSalida').value,
-    jueves_entrada: document.getElementById('juevesEntrada').value, jueves_salida: document.getElementById('juevesSalida').value,
-    viernes_entrada: document.getElementById('viernesEntrada').value, viernes_salida: document.getElementById('viernesSalida').value,
-    sabado_entrada: document.getElementById('sabadoEntrada').value, sabado_salida: document.getElementById('sabadoSalida').value
-  };
-  try {
-    if (id) await apiRequest(`/api/empleados/${id}`, 'PUT', payload);
-    else await apiRequest('/api/empleados', 'POST', payload);
-    empleadosCache = await apiRequest('/api/empleados');
-    renderEmpleados(); cancelarEdicionEmpleado(); alert('✅ Empleado guardado');
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-async function eliminarEmpleado(id) {
-  if (!confirm('¿Eliminar este empleado?')) return;
-  try { await apiRequest(`/api/empleados/${id}`, 'DELETE'); empleadosCache = await apiRequest('/api/empleados'); renderEmpleados(); alert('🗑️ Eliminado'); }
-  catch (e) { alert('❌ Error: ' + e.message); }
-}
-
-// ============================================================
-// ÓRDENES DE TRABAJO (CON BOTONES COMPLETOS: VER + IMPRIMIR + CONCLUIR + ELIMINAR)
-// ============================================================
-async function cargarOrdenes() {
-  try {
-    const ordenes = await apiRequest('/api/ordenes');
-    window.ordenesCache = ordenes;
-    renderOrdenes(ordenes);
-  } catch (e) { document.getElementById('listaOrdenes').innerHTML = '<p class="text-red-500">Error al cargar órdenes.</p>'; }
-}
-async function cargarOrdenesSilencioso() {
-  try {
-    const ordenes = await apiRequest('/api/ordenes');
-    window.ordenesCache = ordenes;
-    renderOrdenes(ordenes);
-  } catch (e) {}
-}
-function renderOrdenes(ordenes) {
-  const cont = document.getElementById('listaOrdenes');
-  const fEmp = document.getElementById('filtroOrdenEmpleado').value.toLowerCase().trim();
-  const fSol = document.getElementById('filtroOrdenSolicitante').value.toLowerCase().trim();
-  const fEst = document.getElementById('filtroOrdenEstado').value;
-  let filtradas = ordenes;
-  if (fEmp) filtradas = filtradas.filter(o => (o.empleado_nombre || '').toLowerCase().includes(fEmp));
-  if (fSol) filtradas = filtradas.filter(o => (o.solicitante || '').toLowerCase().includes(fSol));
-  if (fEst) filtradas = filtradas.filter(o => o.estado === fEst);
-  cont.innerHTML = '';
-  if (!filtradas.length) { cont.innerHTML = '<p class="text-gray-500">No hay órdenes con estos filtros.</p>'; return; }
-  filtradas.forEach(o => {
-    const colorFila = o.estado === 'CONCLUIDO' ? 'bg-green-50' : 'bg-yellow-50';
-    const badge = o.estado === 'CONCLUIDO'
-      ? '<span class="badge-depto" style="background:#dcfce7;color:#166534;">✅ Concluida</span>'
-      : '<span class="badge-depto" style="background:#fef9c3;color:#854d0e;">⏳ Pendiente</span>';
-    const btnConcluir = o.estado === 'PENDIENTE'
-      ? `<button onclick="abrirModalCaptura(${o.id}, ${o.solicitud_id})" class="bg-green-600 text-white px-3 py-1 rounded text-sm">✅ Capturar y Concluir</button>`
-      : '';
-    const btnVer = `<button onclick="verOrden(${o.id})" class="btn-ver">👁️ Ver</button>`;
-    const btnImprimir = `<button onclick="imprimirOrden(${o.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir Orden</button>`;
-    const btnEliminar = `<button onclick="eliminarOrden(${o.id})" class="btn-eliminar">🗑️ Eliminar</button>`;
-    cont.innerHTML += `
-      <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
-        <div class="font-bold">Orden #${o.id} — ${o.empleado_nombre || 'Sin empleado'}</div>
-        <div class="text-sm text-gray-600">Solicitud #${o.solicitud_id} | Solicitante: <b>${o.solicitante || '—'}</b></div>
-        <div class="text-sm text-gray-600">Área: ${o.area || '—'}</div>
-        <div class="text-sm mt-1">${o.descripcion || ''}</div>
-        <div class="mt-2">${badge}</div>
-        ${o.estado === 'CONCLUIDO' ? `
-          <div class="text-sm text-gray-600 mt-1">
-            📅 ${o.fechaAtencion || '—'} | ⏰ ${o.horaInicio || '—'} → ${o.horaFin || '—'} | 👤 ${o.recibidoPor || '—'}
-          </div>` : ''}
-        <div class="mt-3 flex flex-wrap gap-2">
-          ${btnVer}
-          ${btnImprimir}
-          ${btnConcluir}
-          ${btnEliminar}
-        </div>
-      </div>`;
-  });
-}
-function limpiarFiltrosOrdenes() {
-  document.getElementById('filtroOrdenEmpleado').value = '';
-  document.getElementById('filtroOrdenSolicitante').value = '';
-  document.getElementById('filtroOrdenEstado').value = '';
-  cargarOrdenes();
-}
-
-// ============================================================
-// VER ORDEN (con datos capturados)
-// ============================================================
-function verOrden(id) {
-  const o = (window.ordenesCache || []).find(x => x.id === id);
-  if (!o) { alert('⚠️ No se encontró la orden. Refresca la página.'); return; }
-  const html = `
-    <div class="header-impresion">
-      ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
-      <div>
-        <div class="titulo-principal">Orden de Trabajo</div>
-        <div class="subtitulo-header">Folio: OT-${o.id}</div>
-        <div class="folio-header">Solicitud vinculada: #${o.solicitud_id}</div>
-      </div>
-    </div>
-    <table>
-      <tr><td>Empleado asignado</td><td>${o.empleado_nombre || '—'}</td></tr>
-      <tr><td>Estado</td><td>${o.estado === 'CONCLUIDO' ? '✅ Concluida' : '⏳ Pendiente'}</td></tr>
-      <tr><td>Solicitante</td><td>${o.solicitante || '—'}</td></tr>
-      <tr><td>Área</td><td>${o.area || '—'}</td></tr>
-      <tr><td>Descripción</td><td class="descripcion-celda">${o.descripcion || '—'}</td></tr>
-      ${o.fechaAtencion ? `<tr><td>Fecha de atención</td><td>${o.fechaAtencion}</td></tr>` : ''}
-      ${o.horaInicio ? `<tr><td>Hora inicio</td><td>${o.horaInicio}</td></tr>` : ''}
-      ${o.horaFin ? `<tr><td>Hora fin</td><td>${o.horaFin}</td></tr>` : ''}
-      ${o.recibidoPor ? `<tr><td>Recibido por</td><td>${o.recibidoPor}</td></tr>` : ''}
-    </table>
-    <div class="firmas">
-      <div class="firma-item"><div class="firma-nombre">${o.empleado_nombre || '—'}</div><div class="linea"></div><div class="firma-cargo">Empleado</div></div>
-      <div class="firma-item"><div class="firma-nombre">${nombreTitular()}</div><div class="linea"></div><div class="firma-cargo">${cargoResponsableMantenimiento()}</div></div>
-    </div>
-    <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>OT-${o.id}</span></div>`;
-  vistaPreviaActual = { tipo: 'orden', id };
-  document.getElementById('vistaPreviaContenido').innerHTML = html;
-  document.getElementById('modalVistaPrevia').classList.add('activo');
-}
-
-// ============================================================
-// IMPRIMIR ORDEN EN BLANCO (para que el empleado la llene a mano)
-// ============================================================
-function imprimirOrden(id) {
-  const o = (window.ordenesCache || []).find(x => x.id === id);
-  if (!o) {
-    alert('⚠️ No se encontró la orden. Refresca la página.');
-    return;
-  }
-  
-  const html = `
-    <div class="header-impresion">
-      ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
-      <div>
-        <div class="titulo-principal">Orden de Trabajo</div>
-        <div class="subtitulo-header">Folio: OT-${o.id}</div>
-        <div class="folio-header">Solicitud vinculada: #${o.solicitud_id}</div>
-      </div>
-    </div>
-    <table>
-      <tr><td>Empleado asignado</td><td>${o.empleado_nombre || '—'}</td></tr>
-      <tr><td>Solicitante</td><td>${o.solicitante || '—'}</td></tr>
-      <tr><td>Área</td><td>${o.area || '—'}</td></tr>
-      <tr><td>Descripción del servicio</td><td class="descripcion-celda">${o.descripcion || '—'}</td></tr>
-      <tr><td>Fecha de atención</td><td>&nbsp;</td></tr>
-      <tr><td>Hora de inicio</td><td>&nbsp;</td></tr>
-      <tr><td>Hora de finalización</td><td>&nbsp;</td></tr>
-      <tr><td>Recibido por (nombre y firma)</td><td>&nbsp;</td></tr>
-    </table>
-    <div class="firmas">
-      <div class="firma-item">
-        <div class="firma-nombre">${o.empleado_nombre || '—'}</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">Empleado que atiende</div>
-      </div>
-      <div class="firma-item">
-        <div class="firma-nombre">&nbsp;</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">Recibió el servicio</div>
-      </div>
-    </div>
-    <div class="pie-pagina">
-      <span>Sistema de Mantenimiento</span>
-      <span>OT-${o.id}</span>
-    </div>`;
-    
-  document.getElementById('formatoImpresion').innerHTML = html;
-  window.print();
-}
-  
-// ============================================================
-// ELIMINAR ORDEN
-// ============================================================
-async function eliminarOrden(id) {
-  const o = (window.ordenesCache || []).find(x => x.id === id);
-  const folio = o ? `OT-${o.id} (${o.empleado_nombre || 'empleado'})` : `#${id}`;
-  if (!confirm(`⚠️ ¿Eliminar la orden ${folio}?\n\nEsta acción no se puede deshacer.`)) return;
-  try {
-    await apiRequest(`/api/ordenes/${id}`, 'DELETE');
-    await cargarDatosIniciales();
-    await cargarOrdenes();
-    alert('🗑️ Orden eliminada');
-    recargarVistaActual();
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-
-// ============================================================
-// CAPTURA Y CONCLUSIÓN DE ORDEN
-// ============================================================
-function abrirModalCaptura(ordenId, solicitudId) {
-  document.getElementById('capturaOrdenId').value = ordenId;
-  document.getElementById('capturaSolicitudId').value = solicitudId;
-  document.getElementById('capturaFecha').value = new Date().toISOString().split('T')[0];
-  document.getElementById('capturaHoraInicio').value = '';
-  document.getElementById('capturaHoraFin').value = '';
-  document.getElementById('capturaRecibidoPor').value = '';
-  document.getElementById('modalCapturaOrden').classList.remove('hidden');
-  document.getElementById('modalCapturaOrden').classList.add('flex');
-}
-function cerrarModalCaptura() {
-  document.getElementById('modalCapturaOrden').classList.add('hidden');
-  document.getElementById('modalCapturaOrden').classList.remove('flex');
-}
-async function guardarCapturaOrden() {
-  const id = parseInt(document.getElementById('capturaOrdenId').value);
-  const solicitudId = parseInt(document.getElementById('capturaSolicitudId').value);
-  const fechaAtencion = document.getElementById('capturaFecha').value;
-  const horaInicio = document.getElementById('capturaHoraInicio').value;
-  const horaFin = document.getElementById('capturaHoraFin').value;
-  const recibidoPor = document.getElementById('capturaRecibidoPor').value.trim();
-  if (!fechaAtencion || !horaInicio || !horaFin || !recibidoPor) { alert('⚠️ Completa todos los campos'); return; }
-  try {
-    await apiRequest(`/api/ordenes/${id}`, 'PUT', {
-      fechaAtencion, horaInicio, horaFin, recibidoPor, solicitud_id: solicitudId, concluidoPor: usuarioActivo.nombre
-    });
-    cerrarModalCaptura();
-    await cargarDatosIniciales();
-    alert('✅ Orden concluida');
-    recargarVistaActual();
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-
-// ============================================================
-// INCIDENCIAS
-// ============================================================
-async function cargarIncidencias() {
-  try {
-    incidenciasCache = await apiRequest('/api/incidencias');
-    empleadosCache = await apiRequest('/api/empleados');
-    const sel = document.getElementById('incidenciaEmpleado');
-    sel.innerHTML = empleadosCache.filter(e => e.activo !== 0 && e.activo !== false)
-      .map(e => `<option value="${e.id}">${e.nombre}</option>`).join('');
-    renderIncidencias();
-  } catch (e) { document.getElementById('listaIncidencias').innerHTML = '<p class="text-red-500">Error al cargar.</p>'; }
-}
-function renderIncidencias() {
-  const cont = document.getElementById('listaIncidencias');
-  cont.innerHTML = '';
-  if (!incidenciasCache.length) { cont.innerHTML = '<p class="text-gray-500">No hay incidencias registradas.</p>'; return; }
-  incidenciasCache.forEach(i => {
-    const horario = i.tipo === 'Permiso por horas'
-      ? (i.modalidad_horas === 'entrada' ? `⏰ Llegada: ${formatearHora(i.hora_llegada) || '--:--'}`
-        : i.modalidad_horas === 'salida' ? `⏰ Salida: ${formatearHora(i.hora_salida) || '--:--'}`
-        : i.modalidad_horas === 'jornada' ? `⏰ ${formatearHora(i.hora_salida) || '--:--'} → ${formatearHora(i.hora_regreso) || '--:--'}`
-        : '⏰ Sin hora')
-      : `📅 ${i.fecha_inicio || '--'} al ${i.fecha_fin || '--'}`;
-    cont.innerHTML += `
-      <div class="border rounded-lg p-4 bg-white shadow-sm">
-        <div class="font-bold">${i.tipo} — ${i.empleado_nombre || 'Empleado #' + i.empleado_id}</div>
-        <div class="text-sm text-gray-600">Registro: ${formatearFechaLocal(i.fecha)}</div>
-        <div class="text-sm">${horario}</div>
-        ${i.duracion_texto ? `<div class="text-sm">⏱️ Duración: <b>${i.duracion_texto}</b></div>` : ''}
-        ${i.motivo ? `<div class="text-sm mt-1">📝 ${i.motivo}</div>` : ''}
-        <div class="mt-2 flex gap-2">
-          <button onclick="editarIncidencia(${i.id})" class="btn-editar-usuario">✏️ Editar</button>
-          <button onclick="eliminarIncidencia(${i.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button>
-        </div>
-      </div>`;
-  });
-}
-function cambiarCamposIncidencia() {
-  const tipo = document.getElementById('incidenciaTipo').value;
-  document.getElementById('camposFechas').classList.add('hidden');
-  document.getElementById('camposModalidadHoras').classList.add('hidden');
-  document.getElementById('camposHorasEntrada').classList.add('hidden');
-  document.getElementById('camposHorasSalida').classList.add('hidden');
-  document.getElementById('camposHorasJornada').classList.add('hidden');
-  if (tipo === 'Vacaciones' || tipo === 'Incapacidad' || tipo === 'Permiso por días') document.getElementById('camposFechas').classList.remove('hidden');
-  else if (tipo === 'Permiso por horas') document.getElementById('camposModalidadHoras').classList.remove('hidden');
-}
-function cambiarModalidadHoras() {
-  const m = document.getElementById('incidenciaModalidadHoras').value;
-  document.getElementById('camposHorasEntrada').classList.add('hidden');
-  document.getElementById('camposHorasSalida').classList.add('hidden');
-  document.getElementById('camposHorasJornada').classList.add('hidden');
-  if (m === 'entrada') document.getElementById('camposHorasEntrada').classList.remove('hidden');
-  else if (m === 'salida') document.getElementById('camposHorasSalida').classList.remove('hidden');
-  else if (m === 'jornada') document.getElementById('camposHorasJornada').classList.remove('hidden');
-}
-async function guardarIncidencia() {
-  const idEditar = document.getElementById('idEditarIncidencia').value;
-  const empleado_id = parseInt(document.getElementById('incidenciaEmpleado').value);
-  const tipo = document.getElementById('incidenciaTipo').value;
-  const fecha = document.getElementById('incidenciaFecha').value;
-  if (!empleado_id || !fecha) { alert('⚠️ Completa empleado y fecha'); return; }
-  const payload = {
-    empleado_id, tipo, fecha,
-    fecha_inicio: document.getElementById('incidenciaFechaInicio').value || '',
-    fecha_fin: document.getElementById('incidenciaFechaFin').value || '',
-    modalidad_horas: document.getElementById('incidenciaModalidadHoras').value || '',
-    hora_llegada: document.getElementById('incidenciaHoraLlegada').value || '',
-    hora_salida: (document.getElementById('incidenciaHoraSalida').value || document.getElementById('incidenciaHoraSalidaJornada').value) || '',
-    hora_regreso: document.getElementById('incidenciaHoraRegreso').value || '',
-    motivo: document.getElementById('incidenciaMotivo').value.trim()
-  };
-  const emp = empleadosCache.find(e => e.id === empleado_id);
-  const dur = calcularDuracionPermiso(payload, emp);
-  payload.duracion_minutos = dur.minutos; payload.duracion_texto = dur.texto;
-  try {
-    if (idEditar) await apiRequest(`/api/incidencias/${idEditar}`, 'PUT', payload);
-    else await apiRequest('/api/incidencias', 'POST', payload);
-    await cargarIncidencias(); cancelarEdicionIncidencia(); alert('✅ Incidencia guardada');
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-function editarIncidencia(id) {
-  const i = incidenciasCache.find(x => x.id === id);
-  if (!i) return;
-  document.getElementById('idEditarIncidencia').value = i.id;
-  document.getElementById('incidenciaEmpleado').value = i.empleado_id;
-  document.getElementById('incidenciaTipo').value = i.tipo;
-  document.getElementById('incidenciaFecha').value = i.fecha;
-  document.getElementById('incidenciaFechaInicio').value = i.fecha_inicio || '';
-  document.getElementById('incidenciaFechaFin').value = i.fecha_fin || '';
-  document.getElementById('incidenciaModalidadHoras').value = i.modalidad_horas || '';
-  document.getElementById('incidenciaHoraLlegada').value = i.hora_llegada || '';
-  document.getElementById('incidenciaHoraSalida').value = i.hora_salida || '';
-  document.getElementById('incidenciaHoraSalidaJornada').value = i.hora_salida || '';
-  document.getElementById('incidenciaHoraRegreso').value = i.hora_regreso || '';
-  document.getElementById('incidenciaMotivo').value = i.motivo || '';
-  cambiarCamposIncidencia(); cambiarModalidadHoras();
-  document.getElementById('tituloFormIncidencia').textContent = '✏️ Editar Incidencia';
-  document.getElementById('btnGuardarIncidencia').textContent = '💾 Guardar Cambios';
-  document.getElementById('btnCancelarIncidencia').classList.remove('hidden');
-}
-function cancelarEdicionIncidencia() {
-  document.getElementById('idEditarIncidencia').value = '';
-  document.getElementById('incidenciaFecha').value = '';
-  document.getElementById('incidenciaFechaInicio').value = '';
-  document.getElementById('incidenciaFechaFin').value = '';
-  document.getElementById('incidenciaModalidadHoras').value = '';
-  document.getElementById('incidenciaHoraLlegada').value = '';
-  document.getElementById('incidenciaHoraSalida').value = '';
-  document.getElementById('incidenciaHoraSalidaJornada').value = '';
-  document.getElementById('incidenciaHoraRegreso').value = '';
-  document.getElementById('incidenciaMotivo').value = '';
-  cambiarCamposIncidencia();
-  document.getElementById('tituloFormIncidencia').textContent = 'Nueva Incidencia';
-  document.getElementById('btnGuardarIncidencia').textContent = 'Agregar Incidencia';
-  document.getElementById('btnCancelarIncidencia').classList.add('hidden');
-}
-async function eliminarIncidencia(id) {
-  if (!confirm('¿Eliminar esta incidencia?')) return;
-  try { await apiRequest(`/api/incidencias/${id}`, 'DELETE'); await cargarIncidencias(); alert('🗑️ Eliminada'); }
-  catch (e) { alert('❌ Error: ' + e.message); }
-}
-
-// ============================================================
-// COMPRAS
-// ============================================================
-function agregarArticuloCompra() {
-  const cont = document.getElementById('listaArticulosCompra');
-  const div = document.createElement('div');
-  div.className = 'flex gap-2 mb-2';
-  div.innerHTML = `
-    <input type="number" placeholder="Cant." class="w-24 border rounded px-2 py-1" value="1" min="1">
-    <input type="text" placeholder="Artículo" class="flex-1 border rounded px-2 py-1">
-    <button onclick="this.parentElement.remove()" class="bg-red-100 px-2 py-1 rounded text-sm">✕</button>`;
-  cont.appendChild(div);
-}
-async function guardarOrdenCompra() {
-  const proveedor_id = parseInt(document.getElementById('compraProveedor').value);
-  const solicitado_por = document.getElementById('compraSolicitadoPor').value.trim();
-  const observaciones = document.getElementById('compraObservaciones').value.trim();
-  if (!proveedor_id) { alert('⚠️ Selecciona proveedor'); return; }
-  const articulos = Array.from(document.querySelectorAll('#listaArticulosCompra > div')).map(d => ({
-    cantidad: parseFloat(d.children[0].value) || 1,
-    articulo: d.children[1].value.trim()
-  })).filter(a => a.articulo);
-  if (!articulos.length) { alert('⚠️ Agrega al menos un artículo'); return; }
-  try {
-    const resp = await apiRequest('/api/compras', 'POST', { proveedor_id, solicitado_por, observaciones, articulos, fecha: new Date().toISOString().split('T')[0] });
-    alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
-    document.getElementById('listaArticulosCompra').innerHTML = '';
-    document.getElementById('compraObservaciones').value = '';
-    cargarCompras();
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-async function cargarCompras() {
-  try { const compras = await apiRequest('/api/compras'); renderCompras(compras); }
-  catch (e) { document.getElementById('listaCompras').innerHTML = '<p class="text-red-500">Error al cargar compras.</p>'; }
-}
-async function cargarComprasSilencioso() {
-  try { const compras = await apiRequest('/api/compras'); renderCompras(compras); } catch (e) {}
-}
-function renderCompras(compras) {
-  const cont = document.getElementById('listaCompras');
-  const fProv = document.getElementById('filtroCompraProveedor').value.toLowerCase().trim();
-  const fSol = document.getElementById('filtroCompraSolicitante').value.toLowerCase().trim();
-  const fFecha = document.getElementById('filtroCompraFecha').value;
-  let filtradas = compras;
-  if (fProv) filtradas = filtradas.filter(c => (c.proveedor_nombre || '').toLowerCase().includes(fProv));
-  if (fSol) filtradas = filtradas.filter(c => (c.solicitado_por || '').toLowerCase().includes(fSol));
-  if (fFecha) filtradas = filtradas.filter(c => c.fecha === fFecha);
-  cont.innerHTML = '';
-  if (!filtradas.length) { cont.innerHTML = '<p class="text-gray-500">No hay compras con estos filtros.</p>'; return; }
-  filtradas.forEach(c => {
-    const arts = (c.articulos || []).map(a => `<li>${a.cantidad} × ${a.articulo}</li>`).join('');
-    cont.innerHTML += `
-      <div class="border rounded-lg p-4 bg-white shadow-sm">
-        <div class="font-bold">${c.folio || '#' + c.id} — ${c.proveedor_nombre || 'Sin proveedor'}</div>
-        <div class="text-sm text-gray-600">Solicitó: <b>${c.solicitado_por || '—'}</b> | Fecha: ${c.fecha || '—'}</div>
-        <ul class="text-sm mt-1 list-disc list-inside">${arts}</ul>
-        ${c.observaciones ? `<div class="text-sm mt-1">📝 ${c.observaciones}</div>` : ''}
-        <div class="mt-2"><button onclick="eliminarCompra(${c.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button></div>
-      </div>`;
-  });
-}
-function limpiarFiltrosCompras() {
-  document.getElementById('filtroCompraProveedor').value = '';
-  document.getElementById('filtroCompraSolicitante').value = '';
-  document.getElementById('filtroCompraFecha').value = '';
-  cargarCompras();
-}
-async function eliminarCompra(id) {
-  if (!confirm('¿Eliminar esta compra?')) return;
-  try { await apiRequest(`/api/compras/${id}`, 'DELETE'); await cargarCompras(); alert('🗑️ Eliminada'); }
-  catch (e) { alert('❌ Error: ' + e.message); }
-}
-
-// ============================================================
-// SECCIONES
-// ============================================================
-async function cargarSecciones() {
-  try {
-    const secciones = await apiRequest('/api/secciones');
-    const sel = document.getElementById('areaSolicitante');
-    sel.innerHTML = secciones.map(s => `<option value="${s.nombre}">${s.nombre}</option>`).join('');
-  } catch (e) {}
-}
-async function cargarListaSecciones() {
-  try {
-    const secciones = await apiRequest('/api/secciones');
-    const cont = document.getElementById('listaSecciones');
-    cont.innerHTML = '';
-    secciones.forEach(s => {
-      cont.innerHTML += `
-        <div class="border rounded p-3 bg-white flex justify-between items-center">
-          <b>${s.nombre}</b>
-          <button onclick="eliminarSeccion(${s.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button>
-        </div>`;
-    });
-  } catch (e) {}
-}
-async function guardarSeccion() {
-  const nombre = document.getElementById('nuevaSeccionNombre').value.trim();
-  if (!nombre) return;
-  try {
-    await apiRequest('/api/secciones', 'POST', { nombre });
-    document.getElementById('nuevaSeccionNombre').value = '';
-    await cargarListaSecciones(); await cargarSecciones();
-    alert('✅ Sección agregada');
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-async function eliminarSeccion(id) {
-  if (!confirm('¿Eliminar esta sección?')) return;
-  try { await apiRequest(`/api/secciones/${id}`, 'DELETE'); await cargarListaSecciones(); await cargarSecciones(); alert('🗑️ Eliminada'); }
-  catch (e) { alert('❌ Error: ' + e.message); }
-}
-
-// ============================================================
-// PROVEEDORES
-// ============================================================
-async function cargarProveedores() {
-  try {
-    const proveedores = await apiRequest('/api/proveedores');
-    const sel = document.getElementById('compraProveedor');
-    sel.innerHTML = proveedores.map(p => `<option value="${p.id}">${p.nombre}</option>`).join('');
-  } catch (e) {}
-}
-async function cargarListaProveedores() {
-  try {
-    const proveedores = await apiRequest('/api/proveedores');
-    const cont = document.getElementById('listaProveedores');
-    cont.innerHTML = '';
-    proveedores.forEach(p => {
-      cont.innerHTML += `
-        <div class="border rounded p-3 bg-white flex justify-between items-center">
-          <b>${p.nombre}</b>
-          <button onclick="eliminarProveedor(${p.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button>
-        </div>`;
-    });
-  } catch (e) {}
-}
-async function guardarProveedor() {
-  const nombre = document.getElementById('nuevoProveedorNombre').value.trim();
-  if (!nombre) return;
-  try {
-    await apiRequest('/api/proveedores', 'POST', { nombre });
-    document.getElementById('nuevoProveedorNombre').value = '';
-    await cargarListaProveedores(); await cargarProveedores();
-    alert('✅ Proveedor agregado');
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-async function eliminarProveedor(id) {
-  if (!confirm('¿Eliminar este proveedor?')) return;
-  try { await apiRequest(`/api/proveedores/${id}`, 'DELETE'); await cargarListaProveedores(); await cargarProveedores(); alert('🗑️ Eliminado'); }
-  catch (e) { alert('❌ Error: ' + e.message); }
-}
-
-// ============================================================
-// VISTA PREVIA / IMPRESIÓN
-// ============================================================
-function verSolicitud(id) {
-  const s = solicitudes.find(x => x.id === id);
-  if (!s) return;
-  vistaPreviaActual = { tipo: 'solicitud', id };
-  document.getElementById('vistaPreviaContenido').innerHTML = generarHTMLSolicitud(s);
-  document.getElementById('modalVistaPrevia').classList.add('activo');
-}
-function imprimirSolicitud(id) {
-  const s = solicitudes.find(x => x.id === id);
-  if (!s) return;
-  document.getElementById('formatoImpresion').innerHTML = generarHTMLSolicitud(s);
-  window.print();
-}
-function generarHTMLSolicitud(s) {
-  const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
-  
-  // SOLO SI EL ESTADO ES ESTRICTAMENTE CONCLUIDO, se imprime el nombre del responsable
-  let firmaMantenimiento = '&nbsp;'; // Por defecto, en blanco
-  if (s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO') {
-    firmaMantenimiento = nombreTitular();
-  }
-  
-  // SOLO SI YA TIENE UN AUTORIZADOR y NO está pendiente, sale el nombre
-  let firmaAutorizo = '&nbsp;';
-  if (s.autorizadoPor && s.estado !== 'PENDIENTE_PROYECTOS' && s.estado !== 'RECHAZADA') {
-    firmaAutorizo = s.autorizadoPor;
-  }
-
-  return `
-    <div class="header-impresion">
-      ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
-      <div>
-        <div class="titulo-principal">Sistema de Mantenimiento</div>
-        <div class="subtitulo-header">Solicitud de ${s.tipo === 'servicio' ? 'Servicio' : 'Evento'}</div>
-        <div class="folio-header">Folio: #${s.id} | Fecha: ${s.fechaSolicitud}</div>
-      </div>
-    </div>
-    <table>
-      <tr><td>Solicitante</td><td>${s.solicitante}</td></tr>
-      <tr><td>Sección / Área</td><td>${s.area}</td></tr>
-      <tr><td>Departamento(s)</td><td>${deptos}</td></tr>
-      ${s.tipo === 'evento' ? `
-        <tr><td>Evento</td><td>${s.nombreEvento || '—'}</td></tr>
-        <tr><td>Fecha evento</td><td>${s.fechaEvento || '—'}</td></tr>
-        <tr><td>Lugar</td><td>${s.lugarEvento || '—'}</td></tr>` : ''}
-      <tr><td>Estado</td><td>${s.estado}</td></tr>
-      <tr><td>Descripción</td><td class="descripcion-celda">${s.descripcion}</td></tr>
-    </table>
-    <div class="firmas">
-      <div class="firma-item">
-        <div class="firma-nombre">${s.solicitante}</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">Solicitante</div>
-      </div>
-      <div class="firma-item">
-        <div class="firma-nombre">${firmaAutorizo}</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">Autorizó</div>
-      </div>
-      <div class="firma-item">
-        <div class="firma-nombre">${firmaMantenimiento}</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">${cargoResponsableMantenimiento()}</div>
-      </div>
-    </div>
-    <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio #${s.id}</span></div>`;
-}
-  function imprimirDesdeVistaPrevia() {
-  if (!vistaPreviaActual) return;
-  const cont = document.getElementById('vistaPreviaContenido');
-  document.getElementById('formatoImpresion').innerHTML = cont.innerHTML;
-  window.print();
-}
-function cerrarVistaPrevia() {
-  document.getElementById('modalVistaPrevia').classList.remove('activo');
-  vistaPreviaActual = null;
-}
-
-// ============================================================
-// EXPORTAR EXCEL / RESET CICLO
-// ============================================================
-function exportarExcelAnalisis() {
-  try {
-    const wb = XLSX.utils.book_new();
-    const solSheet = XLSX.utils.json_to_sheet(solicitudes.map(s => ({
-      ID: s.id, Tipo: s.tipo, Área: s.area, Solicitante: s.solicitante,
-      Descripción: s.descripcion, Estado: s.estado,
-      'Fecha solicitud': s.fechaSolicitud, 'Fecha evento': s.fechaEvento || '',
-      'Nombre evento': s.nombreEvento || '', 'Lugar evento': s.lugarEvento || '',
-      'Departamentos': (s.departamentos || []).join(', '),
-      'Autorizó': s.autorizadoPor || '', 'Concluyó': s.concluidoPor || '',
-      'Fecha creación': s.fecha_creacion || ''
-    })));
-    XLSX.utils.book_append_sheet(wb, solSheet, 'Solicitudes');
-    XLSX.writeFile(wb, `reporte_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    alert('✅ Excel descargado');
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-async function resetCicloEscolar() {
-  if (!confirm('⚠️ ESTO BORRARÁ TODAS LAS SOLICITUDES, ÓRDENES, INCIDENCIAS Y COMPRAS.\n\n¿Descargaste el respaldo primero?\n\n¿Continuar?')) return;
-  const conf = prompt('Escribe: RESET-CICLO');
-  if (conf !== 'RESET-CICLO') { alert('❌ Cancelado'); return; }
-  try {
-    await apiRequest('/api/reset-ciclo', 'POST', { confirmacion: 'RESET-CICLO' });
-    alert('✅ Ciclo reiniciado');
-    location.reload();
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-  
-// ============================================================
 // CONFIGURACIÓN
 // ============================================================
 async function guardarNombreMantenimiento() {
@@ -2714,7 +2042,7 @@ async function eliminarEmpleado(id) {
 }
 
 // ============================================================
-// ÓRDENES DE TRABAJO (CON BOTONES COMPLETOS)
+// ÓRDENES DE TRABAJO
 // ============================================================
 async function cargarOrdenes() {
   try {
@@ -2750,6 +2078,7 @@ function renderOrdenes(ordenes) {
       ? `<button onclick="abrirModalCaptura(${o.id}, ${o.solicitud_id})" class="bg-green-600 text-white px-3 py-1 rounded text-sm">✅ Capturar y Concluir</button>`
       : '';
     const btnVer = `<button onclick="verOrden(${o.id})" class="btn-ver">👁️ Ver</button>`;
+    const btnImprimir = `<button onclick="imprimirOrden(${o.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir Orden</button>`;
     const btnEliminar = `<button onclick="eliminarOrden(${o.id})" class="btn-eliminar">🗑️ Eliminar</button>`;
     cont.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
@@ -2764,6 +2093,7 @@ function renderOrdenes(ordenes) {
           </div>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">
           ${btnVer}
+          ${btnImprimir}
           ${btnConcluir}
           ${btnEliminar}
         </div>
@@ -2778,7 +2108,7 @@ function limpiarFiltrosOrdenes() {
 }
 
 // ============================================================
-// VER ORDEN (modal de vista previa)
+// VER ORDEN
 // ============================================================
 function verOrden(id) {
   const o = (window.ordenesCache || []).find(x => x.id === id);
@@ -2811,6 +2141,59 @@ function verOrden(id) {
   vistaPreviaActual = { tipo: 'orden', id };
   document.getElementById('vistaPreviaContenido').innerHTML = html;
   document.getElementById('modalVistaPrevia').classList.add('activo');
+}
+
+// ============================================================
+// IMPRIMIR ORDEN EN BLANCO
+// ============================================================
+async function imprimirOrden(id) {
+  let o = (window.ordenesCache || []).find(x => x.id === id);
+  if (!o) {
+    try {
+      const todas = await apiRequest('/api/ordenes');
+      window.ordenesCache = todas;
+      o = todas.find(x => x.id === id);
+    } catch (e) { alert('❌ No se pudo obtener la orden del servidor: ' + e.message); return; }
+  }
+  if (!o) { alert('⚠️ No se encontró la orden #' + id); return; }
+
+  const html = `
+    <div class="header-impresion">
+      ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
+      <div>
+        <div class="titulo-principal">Orden de Trabajo</div>
+        <div class="subtitulo-header">Folio: OT-${o.id}</div>
+        <div class="folio-header">Solicitud vinculada: #${o.solicitud_id}</div>
+      </div>
+    </div>
+    <table>
+      <tr><td>Empleado asignado</td><td>${o.empleado_nombre || '—'}</td></tr>
+      <tr><td>Solicitante</td><td>${o.solicitante || '—'}</td></tr>
+      <tr><td>Área</td><td>${o.area || '—'}</td></tr>
+      <tr><td>Descripción del servicio</td><td class="descripcion-celda">${o.descripcion || '—'}</td></tr>
+      <tr><td>Fecha de atención</td><td>&nbsp;</td></tr>
+      <tr><td>Hora de inicio</td><td>&nbsp;</td></tr>
+      <tr><td>Hora de finalización</td><td>&nbsp;</td></tr>
+      <tr><td>Recibido por (nombre y firma)</td><td>&nbsp;</td></tr>
+    </table>
+    <div class="firmas">
+      <div class="firma-item">
+        <div class="firma-nombre">${o.empleado_nombre || '—'}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Empleado que atiende</div>
+      </div>
+      <div class="firma-item">
+        <div class="firma-nombre">&nbsp;</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Recibió el servicio</div>
+      </div>
+    </div>
+    <div class="pie-pagina">
+      <span>Sistema de Mantenimiento</span>
+      <span>OT-${o.id}</span>
+    </div>`;
+  document.getElementById('formatoImpresion').innerHTML = html;
+  setTimeout(() => { window.print(); }, 100);
 }
 
 // ============================================================
@@ -3160,6 +2543,13 @@ function imprimirSolicitud(id) {
 }
 function generarHTMLSolicitud(s) {
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
+  
+  // 🔍 VALIDACIÓN ESTRICTA: Solo imprime si el estado es ESTRICTAMENTE de conclusión
+  const esConcluida = (s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO');
+  
+  const firmaMantenimiento = esConcluida ? nombreTitular() : '&nbsp;';
+  const firmaAutorizo = s.autorizadoPor ? s.autorizadoPor : '&nbsp;';
+
   return `
     <div class="header-impresion">
       ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
@@ -3181,9 +2571,21 @@ function generarHTMLSolicitud(s) {
       <tr><td>Descripción</td><td class="descripcion-celda">${s.descripcion}</td></tr>
     </table>
     <div class="firmas">
-      <div class="firma-item"><div class="firma-nombre">${s.solicitante}</div><div class="linea"></div><div class="firma-cargo">Solicitante</div></div>
-      <div class="firma-item"><div class="firma-nombre">${s.autorizadoPor || '—'}</div><div class="linea"></div><div class="firma-cargo">Autorizó</div></div>
-      <div class="firma-item"><div class="firma-nombre">${nombreTitular()}</div><div class="linea"></div><div class="firma-cargo">${cargoResponsableMantenimiento()}</div></div>
+      <div class="firma-item">
+        <div class="firma-nombre">${s.solicitante}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Solicitante</div>
+      </div>
+      <div class="firma-item">
+        <div class="firma-nombre">${firmaAutorizo}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Autorizó</div>
+      </div>
+      <div class="firma-item">
+        <div class="firma-nombre">${firmaMantenimiento}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">${cargoResponsableMantenimiento()}</div>
+      </div>
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio #${s.id}</span></div>`;
 }
