@@ -2440,13 +2440,17 @@ function imprimirSolicitud(id) {
 function generarHTMLSolicitud(s) {
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
   
-  // Validar si ya está concluida (para imprimir el nombre del responsable)
-  const estaConcluida = s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO';
-  const firmaMantenimiento = estaConcluida ? nombreTitular() : '&nbsp;';
+  // SOLO SI EL ESTADO ES ESTRICTAMENTE CONCLUIDO, se imprime el nombre del responsable
+  let firmaMantenimiento = '&nbsp;'; // Por defecto, en blanco
+  if (s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO') {
+    firmaMantenimiento = nombreTitular();
+  }
   
-  // Validar si ya fue autorizada
-  const estaAutorizada = s.estado !== 'PENDIENTE_PROYECTOS' && s.estado !== 'RECHAZADA' && s.autorizadoPor;
-  const firmaAutorizo = estaAutorizada ? s.autorizadoPor : '&nbsp;';
+  // SOLO SI YA TIENE UN AUTORIZADOR y NO está pendiente, sale el nombre
+  let firmaAutorizo = '&nbsp;';
+  if (s.autorizadoPor && s.estado !== 'PENDIENTE_PROYECTOS' && s.estado !== 'RECHAZADA') {
+    firmaAutorizo = s.autorizadoPor;
+  }
 
   return `
     <div class="header-impresion">
