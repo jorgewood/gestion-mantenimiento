@@ -2439,6 +2439,15 @@ function imprimirSolicitud(id) {
 }
 function generarHTMLSolicitud(s) {
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
+  
+  // Validar si ya está concluida (para imprimir el nombre del responsable)
+  const estaConcluida = s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO';
+  const firmaMantenimiento = estaConcluida ? nombreTitular() : '&nbsp;';
+  
+  // Validar si ya fue autorizada
+  const estaAutorizada = s.estado !== 'PENDIENTE_PROYECTOS' && s.estado !== 'RECHAZADA' && s.autorizadoPor;
+  const firmaAutorizo = estaAutorizada ? s.autorizadoPor : '&nbsp;';
+
   return `
     <div class="header-impresion">
       ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
@@ -2460,13 +2469,25 @@ function generarHTMLSolicitud(s) {
       <tr><td>Descripción</td><td class="descripcion-celda">${s.descripcion}</td></tr>
     </table>
     <div class="firmas">
-      <div class="firma-item"><div class="firma-nombre">${s.solicitante}</div><div class="linea"></div><div class="firma-cargo">Solicitante</div></div>
-      <div class="firma-item"><div class="firma-nombre">${s.autorizadoPor || '—'}</div><div class="linea"></div><div class="firma-cargo">Autorizó</div></div>
-      <div class="firma-item"><div class="firma-nombre">${nombreTitular()}</div><div class="linea"></div><div class="firma-cargo">${cargoResponsableMantenimiento()}</div></div>
+      <div class="firma-item">
+        <div class="firma-nombre">${s.solicitante}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Solicitante</div>
+      </div>
+      <div class="firma-item">
+        <div class="firma-nombre">${firmaAutorizo}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Autorizó</div>
+      </div>
+      <div class="firma-item">
+        <div class="firma-nombre">${firmaMantenimiento}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">${cargoResponsableMantenimiento()}</div>
+      </div>
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio #${s.id}</span></div>`;
 }
-function imprimirDesdeVistaPrevia() {
+  function imprimirDesdeVistaPrevia() {
   if (!vistaPreviaActual) return;
   const cont = document.getElementById('vistaPreviaContenido');
   document.getElementById('formatoImpresion').innerHTML = cont.innerHTML;
