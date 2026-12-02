@@ -2146,6 +2146,9 @@ function verOrden(id) {
 // ============================================================
 // IMPRIMIR ORDEN EN BLANCO
 // ============================================================
+// ============================================================
+// IMPRIMIR ORDEN (en blanco si está pendiente, llena si está concluida)
+// ============================================================
 async function imprimirOrden(id) {
   let o = (window.ordenesCache || []).find(x => x.id === id);
   if (!o) {
@@ -2156,6 +2159,15 @@ async function imprimirOrden(id) {
     } catch (e) { alert('❌ No se pudo obtener la orden del servidor: ' + e.message); return; }
   }
   if (!o) { alert('⚠️ No se encontró la orden #' + id); return; }
+
+  // 🔍 VALIDACIÓN: ¿Ya está concluida?
+  const estaConcluida = o.estado === 'CONCLUIDO';
+
+  // Si está concluida, mostramos los datos capturados. Si no, van en blanco.
+  const valFechaAtencion = estaConcluida && o.fechaAtencion ? o.fechaAtencion : '&nbsp;';
+  const valHoraInicio = estaConcluida && o.horaInicio ? o.horaInicio : '&nbsp;';
+  const valHoraFin = estaConcluida && o.horaFin ? o.horaFin : '&nbsp;';
+  const valRecibidoPor = estaConcluida && o.recibidoPor ? o.recibidoPor : '&nbsp;';
 
   const html = `
     <div class="header-impresion">
@@ -2171,10 +2183,10 @@ async function imprimirOrden(id) {
       <tr><td>Solicitante</td><td>${o.solicitante || '—'}</td></tr>
       <tr><td>Área</td><td>${o.area || '—'}</td></tr>
       <tr><td>Descripción del servicio</td><td class="descripcion-celda">${o.descripcion || '—'}</td></tr>
-      <tr><td>Fecha de atención</td><td>&nbsp;</td></tr>
-      <tr><td>Hora de inicio</td><td>&nbsp;</td></tr>
-      <tr><td>Hora de finalización</td><td>&nbsp;</td></tr>
-      <tr><td>Recibido por (nombre y firma)</td><td>&nbsp;</td></tr>
+      <tr><td>Fecha de atención</td><td>${valFechaAtencion}</td></tr>
+      <tr><td>Hora de inicio</td><td>${valHoraInicio}</td></tr>
+      <tr><td>Hora de finalización</td><td>${valHoraFin}</td></tr>
+      <tr><td>Recibido por (nombre y firma)</td><td>${valRecibidoPor}</td></tr>
     </table>
     <div class="firmas">
       <div class="firma-item">
@@ -2183,7 +2195,7 @@ async function imprimirOrden(id) {
         <div class="firma-cargo">Empleado que atiende</div>
       </div>
       <div class="firma-item">
-        <div class="firma-nombre">&nbsp;</div>
+        <div class="firma-nombre">${estaConcluida && o.recibidoPor ? o.recibidoPor : '&nbsp;'}</div>
         <div class="linea"></div>
         <div class="firma-cargo">Recibió el servicio</div>
       </div>
@@ -2192,10 +2204,11 @@ async function imprimirOrden(id) {
       <span>Sistema de Mantenimiento</span>
       <span>OT-${o.id}</span>
     </div>`;
+
   document.getElementById('formatoImpresion').innerHTML = html;
   setTimeout(() => { window.print(); }, 100);
 }
-
+  
 // ============================================================
 // ELIMINAR ORDEN
 // ============================================================
