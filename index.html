@@ -60,6 +60,7 @@
     .estado-desbloqueado { border: 2px solid #a855f7 !important; }
 
     #formatoImpresion { display: none; }
+    #formatoImpresion { display: none; }
     @media print {
      body * { visibility: hidden; }
      #formatoImpresion, #formatoImpresion * { visibility: visible; }
@@ -71,9 +72,9 @@
        display: block !important; 
        page-break-after: avoid;
        page-break-inside: avoid;
-      }
-      @page { margin: 1cm; }
-    }
+     }
+     @page { margin: 1cm; }
+   }
 
     .header-impresion { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 14px; }
     .logo-impresion { height: 70px; object-fit: contain; }
