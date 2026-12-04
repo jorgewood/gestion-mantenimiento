@@ -561,6 +561,8 @@
   <section id="panelCompras" class="hidden">
     <h2 class="text-xl font-bold mb-3 text-colegio-azul">🛒 Compras</h2>
     <div class="bg-white rounded shadow p-4 mb-4">
+      <input type="hidden" id="editandoCompraId" value="">
+      
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
         <div><label class="font-semibold text-sm">Proveedor</label><select id="compraProveedor" class="w-full border rounded px-3 py-2"></select></div>
         <div><label class="font-semibold text-sm">Solicitado por</label><input id="compraSolicitadoPor" class="w-full border rounded px-3 py-2"></div>
@@ -573,6 +575,7 @@
       <label class="font-semibold text-sm">Observaciones</label>
       <textarea id="compraObservaciones" class="w-full border rounded px-3 py-2 mb-3"></textarea>
       <button onclick="guardarOrdenCompra()" class="bg-colegio-azul text-white px-4 py-2 rounded">Generar Solicitud de Compra</button>
+      <button id="btnCancelarEdicionCompra" onclick="cancelarEdicionCompra()" class="bg-gray-200 px-4 py-2 rounded hidden">Cancelar Edición</button>
     </div>
     <div class="bg-white rounded shadow p-3 mb-3 grid grid-cols-1 md:grid-cols-4 gap-2">
       <input id="filtroCompraProveedor" placeholder="Proveedor" class="border rounded px-3 py-2" oninput="cargarCompras()">
@@ -2388,31 +2391,30 @@ async function eliminarIncidencia(id) {
 // ============================================================
 // COMPRAS
 // ============================================================
-function agregarArticuloCompra() {
+function agregarArticuloCompra(cant = 1, unidad = 'pzas', articulo = '') {
   const cont = document.getElementById('listaArticulosCompra');
   const div = document.createElement('div');
   div.className = 'flex gap-2 mb-2';
-  // El select "unidad-medida" es el que muestra las opciones
   div.innerHTML = `
-    <input type="number" placeholder="Cant." class="w-20 border rounded px-2 py-1" value="1" min="1">
+    <input type="number" placeholder="Cant." class="w-20 border rounded px-2 py-1" value="${cant}" min="1">
     <select class="unidad-medida border rounded px-2 py-1 text-sm">
-      <option value="pzas">Pzas</option>
-      <option value="lts">Lts</option>
-      <option value="pqt">Pqt</option>
+      <option value="pzas" ${unidad === 'pzas' ? 'selected' : ''}>Pzas</option>
+      <option value="lts" ${unidad === 'lts' ? 'selected' : ''}>Lts</option>
+      <option value="pqt" ${unidad === 'pqt' ? 'selected' : ''}>Pqt</option>
     </select>
-    <input type="text" placeholder="Artículo" class="flex-1 border rounded px-2 py-1">
+    <input type="text" placeholder="Artículo" class="flex-1 border rounded px-2 py-1" value="${articulo}">
     <button onclick="this.parentElement.remove()" class="bg-red-100 px-2 py-1 rounded text-sm">✕</button>`;
   cont.appendChild(div);
 }
 
 async function guardarOrdenCompra() {
+  const editandoId = document.getElementById('editandoCompraId').value;
   const proveedor_id = parseInt(document.getElementById('compraProveedor').value);
   const solicitado_por = document.getElementById('compraSolicitadoPor').value.trim();
   const observaciones = document.getElementById('compraObservaciones').value.trim();
   
   if (!proveedor_id) { alert('⚠️ Selecciona proveedor'); return; }
   
-  // Aquí leemos la cantidad, la unidad y el nombre del artículo
   const articulos = Array.from(document.querySelectorAll('#listaArticulosCompra > div')).map(d => ({
     cantidad: parseFloat(d.children[0].value) || 1,
     unidad: d.children[1].value,
@@ -2420,26 +2422,34 @@ async function guardarOrdenCompra() {
   })).filter(a => a.articulo);
   
   if (!articulos.length) { alert('⚠️ Agrega al menos un artículo'); return; }
-  
+
+  const payload = { 
+    proveedor_id, 
+    solicitado_por, 
+    observaciones, 
+    articulos: articulos.map(a => ({ 
+      cantidad: a.cantidad, 
+      unidad: a.unidad,
+      articulo: a.articulo
+    })),
+    fecha: new Date().toISOString().split('T')[0] 
+  };
+
   try {
-    const resp = await apiRequest('/api/compras', 'POST', { 
-      proveedor_id, 
-      solicitado_por, 
-      observaciones, 
-      // Juntamos cantidad y unidad en el texto para que se guarde todo (ej: "5 Lts de Pintura")
-      articulos: articulos.map(a => ({ 
-        cantidad: a.cantidad, 
-        articulo: `${a.cantidad} ${a.unidad} de ${a.articulo}` 
-      })),
-      fecha: new Date().toISOString().split('T')[0] 
-    });
-    alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
-    document.getElementById('listaArticulosCompra').innerHTML = '';
-    document.getElementById('compraObservaciones').value = '';
+    if (editandoId) {
+      await apiRequest(`/api/compras/${editandoId}`, 'PUT', payload);
+      alert('✅ Compra actualizada correctamente');
+      cancelarEdicionCompra();
+    } else {
+      const resp = await apiRequest('/api/compras', 'POST', payload);
+      alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
+      document.getElementById('listaArticulosCompra').innerHTML = '';
+      document.getElementById('compraObservaciones').value = '';
+    }
     cargarCompras();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-  
+
 async function cargarCompras() {
   try { 
     const compras = await apiRequest('/api/compras'); 
@@ -2477,13 +2487,57 @@ function renderCompras(compras) {
         <div class="text-sm text-gray-600">Solicitó: <b>${c.solicitado_por || '—'}</b> | Fecha: ${c.fecha || '—'}</div>
         <ul class="text-sm mt-1 list-disc list-inside">${arts}</ul>
         ${c.observaciones ? `<div class="text-sm mt-1">📝 ${c.observaciones}</div>` : ''}
-        <div class="mt-3 flex gap-2">
+        <div class="mt-3 flex flex-wrap gap-2">
           <button onclick="verCompra(${c.id})" class="btn-ver">👁️ Ver</button>
           <button onclick="imprimirCompra(${c.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
+          <button onclick="editarCompra(${c.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>
           <button onclick="eliminarCompra(${c.id})" class="btn-eliminar">🗑️ Eliminar</button>
         </div>
       </div>`;
   });
+}
+
+function editarCompra(id) {
+  const c = (window.comprasCache || []).find(x => x.id === id);
+  if (!c) return;
+
+  // Llenar el formulario
+  document.getElementById('editandoCompraId').value = c.id;
+  document.getElementById('compraProveedor').value = c.proveedor_id;
+  document.getElementById('compraSolicitadoPor').value = c.solicitado_por || '';
+  document.getElementById('compraObservaciones').value = c.observaciones || '';
+  
+  // Llenar los artículos
+  document.getElementById('listaArticulosCompra').innerHTML = '';
+  if (c.articulos && c.articulos.length > 0) {
+    c.articulos.forEach(a => {
+      // Revisamos si el artículo ya tiene la unidad incluida (ej. "5 Lts de Pintura")
+      const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt)\s+de\s+(.*)$/i);
+      if (match) {
+        agregarArticuloCompra(parseFloat(match[1]), match[2].toLowerCase(), match[3]);
+      } else {
+        agregarArticuloCompra(a.cantidad, 'pzas', a.articulo);
+      }
+    });
+  } else {
+    agregarArticuloCompra();
+  }
+
+  // Cambiar botones
+  document.getElementById('btnGuardarCompra').textContent = '💾 Guardar Cambios';
+  document.getElementById('btnCancelarEdicionCompra').classList.remove('hidden');
+  
+  // Hacer scroll al formulario
+  document.getElementById('compraProveedor').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function cancelarEdicionCompra() {
+  document.getElementById('editandoCompraId').value = '';
+  document.getElementById('compraSolicitadoPor').value = '';
+  document.getElementById('compraObservaciones').value = '';
+  document.getElementById('listaArticulosCompra').innerHTML = '';
+  document.getElementById('btnGuardarCompra').textContent = 'Generar Solicitud de Compra';
+  document.getElementById('btnCancelarEdicionCompra').classList.add('hidden');
 }
 
 function limpiarFiltrosCompras() {
@@ -2504,15 +2558,30 @@ async function eliminarCompra(id) {
 }
 
 // ============================================================
-// VER Y IMPRIMIR COMPRAS
+// VER Y IMPRIMIR COMPRAS (Con la columna de unidad)
 // ============================================================
 function generarHTMLCompra(c) {
-  const arts = (c.articulos || []).map(a => `
-    <tr>
-      <td style="text-align:center; width: 20%;">${a.cantidad}</td>
-      <td>${a.articulo}</td>
-    </tr>
-  `).join('');
+  const arts = (c.articulos || []).map(a => {
+    // Separar la cantidad, la unidad y el nombre del artículo si viene juntos
+    const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt)\s+de\s+(.*)$/i);
+    let cantidad = a.cantidad;
+    let unidad = '';
+    let nombre = a.articulo;
+    
+    if (match) {
+      cantidad = match[1];
+      unidad = match[2];
+      nombre = match[3];
+    }
+
+    return `
+      <tr>
+        <td style="text-align:center; width: 15%;">${cantidad}</td>
+        <td style="text-align:center; width: 15%;">${unidad}</td>
+        <td>${nombre}</td>
+      </tr>
+    `;
+  }).join('');
 
   return `
     <div class="header-impresion">
@@ -2534,6 +2603,7 @@ function generarHTMLCompra(c) {
       <thead>
         <tr style="background:#f3f4f6;">
           <th style="border:1px solid #d1d5db; padding:8px; text-align:center;">Cantidad</th>
+          <th style="border:1px solid #d1d5db; padding:8px; text-align:center;">Unidad</th>
           <th style="border:1px solid #d1d5db; padding:8px; text-align:left;">Artículo</th>
         </tr>
       </thead>
@@ -2549,7 +2619,6 @@ function generarHTMLCompra(c) {
         <div class="firma-cargo">Solicitó</div>
       </div>
       <div class="firma-item">
-        <!-- Aquí dejamos el espacio en blanco para que lo firme quien autorice -->
         <div class="firma-nombre">&nbsp;</div>
         <div class="linea"></div>
         <div class="firma-cargo">Autorizó</div>
@@ -2557,7 +2626,7 @@ function generarHTMLCompra(c) {
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio: ${c.folio || c.id}</span></div>`;
 }
-  
+
 function verCompra(id) {
   const c = (window.comprasCache || []).find(x => x.id === id);
   if (!c) { alert('⚠️ No se encontró la compra. Refresca la página.'); return; }
