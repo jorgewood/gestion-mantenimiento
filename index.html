@@ -2392,6 +2392,7 @@ function agregarArticuloCompra() {
   const cont = document.getElementById('listaArticulosCompra');
   const div = document.createElement('div');
   div.className = 'flex gap-2 mb-2';
+  // El select "unidad-medida" es el que muestra las opciones
   div.innerHTML = `
     <input type="number" placeholder="Cant." class="w-20 border rounded px-2 py-1" value="1" min="1">
     <select class="unidad-medida border rounded px-2 py-1 text-sm">
@@ -2408,8 +2409,10 @@ async function guardarOrdenCompra() {
   const proveedor_id = parseInt(document.getElementById('compraProveedor').value);
   const solicitado_por = document.getElementById('compraSolicitadoPor').value.trim();
   const observaciones = document.getElementById('compraObservaciones').value.trim();
+  
   if (!proveedor_id) { alert('⚠️ Selecciona proveedor'); return; }
   
+  // Aquí leemos la cantidad, la unidad y el nombre del artículo
   const articulos = Array.from(document.querySelectorAll('#listaArticulosCompra > div')).map(d => ({
     cantidad: parseFloat(d.children[0].value) || 1,
     unidad: d.children[1].value,
@@ -2417,12 +2420,17 @@ async function guardarOrdenCompra() {
   })).filter(a => a.articulo);
   
   if (!articulos.length) { alert('⚠️ Agrega al menos un artículo'); return; }
+  
   try {
     const resp = await apiRequest('/api/compras', 'POST', { 
       proveedor_id, 
       solicitado_por, 
       observaciones, 
-      articulos: articulos.map(a => ({ cantidad: a.cantidad, articulo: `${a.cantidad} ${a.unidad} de ${a.articulo}` })),
+      // Juntamos cantidad y unidad en el texto para que se guarde todo (ej: "5 Lts de Pintura")
+      articulos: articulos.map(a => ({ 
+        cantidad: a.cantidad, 
+        articulo: `${a.cantidad} ${a.unidad} de ${a.articulo}` 
+      })),
       fecha: new Date().toISOString().split('T')[0] 
     });
     alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
@@ -2431,7 +2439,7 @@ async function guardarOrdenCompra() {
     cargarCompras();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
+  
 async function cargarCompras() {
   try { 
     const compras = await apiRequest('/api/compras'); 
