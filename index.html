@@ -2393,36 +2393,62 @@ function agregarArticuloCompra() {
   const div = document.createElement('div');
   div.className = 'flex gap-2 mb-2';
   div.innerHTML = `
-    <input type="number" placeholder="Cant." class="w-24 border rounded px-2 py-1" value="1" min="1">
+    <input type="number" placeholder="Cant." class="w-20 border rounded px-2 py-1" value="1" min="1">
+    <select class="unidad-medida border rounded px-2 py-1 text-sm">
+      <option value="pzas">Pzas</option>
+      <option value="lts">Lts</option>
+      <option value="pqt">Pqt</option>
+    </select>
     <input type="text" placeholder="Artículo" class="flex-1 border rounded px-2 py-1">
     <button onclick="this.parentElement.remove()" class="bg-red-100 px-2 py-1 rounded text-sm">✕</button>`;
   cont.appendChild(div);
 }
+
 async function guardarOrdenCompra() {
   const proveedor_id = parseInt(document.getElementById('compraProveedor').value);
   const solicitado_por = document.getElementById('compraSolicitadoPor').value.trim();
   const observaciones = document.getElementById('compraObservaciones').value.trim();
   if (!proveedor_id) { alert('⚠️ Selecciona proveedor'); return; }
+  
   const articulos = Array.from(document.querySelectorAll('#listaArticulosCompra > div')).map(d => ({
     cantidad: parseFloat(d.children[0].value) || 1,
-    articulo: d.children[1].value.trim()
+    unidad: d.children[1].value,
+    articulo: d.children[2].value.trim()
   })).filter(a => a.articulo);
+  
   if (!articulos.length) { alert('⚠️ Agrega al menos un artículo'); return; }
   try {
-    const resp = await apiRequest('/api/compras', 'POST', { proveedor_id, solicitado_por, observaciones, articulos, fecha: new Date().toISOString().split('T')[0] });
+    const resp = await apiRequest('/api/compras', 'POST', { 
+      proveedor_id, 
+      solicitado_por, 
+      observaciones, 
+      articulos: articulos.map(a => ({ cantidad: a.cantidad, articulo: `${a.cantidad} ${a.unidad} de ${a.articulo}` })),
+      fecha: new Date().toISOString().split('T')[0] 
+    });
     alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
     document.getElementById('listaArticulosCompra').innerHTML = '';
     document.getElementById('compraObservaciones').value = '';
     cargarCompras();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
+
 async function cargarCompras() {
-  try { const compras = await apiRequest('/api/compras'); renderCompras(compras); }
+  try { 
+    const compras = await apiRequest('/api/compras'); 
+    window.comprasCache = compras;
+    renderCompras(compras); 
+  }
   catch (e) { document.getElementById('listaCompras').innerHTML = '<p class="text-red-500">Error al cargar compras.</p>'; }
 }
+
 async function cargarComprasSilencioso() {
-  try { const compras = await apiRequest('/api/compras'); renderCompras(compras); } catch (e) {}
+  try { 
+    const compras = await apiRequest('/api/compras'); 
+    window.comprasCache = compras;
+    renderCompras(compras); 
+  } catch (e) {}
 }
+
 function renderCompras(compras) {
   const cont = document.getElementById('listaCompras');
   const fProv = document.getElementById('filtroCompraProveedor').value.toLowerCase().trim();
@@ -2434,6 +2460,7 @@ function renderCompras(compras) {
   if (fFecha) filtradas = filtradas.filter(c => c.fecha === fFecha);
   cont.innerHTML = '';
   if (!filtradas.length) { cont.innerHTML = '<p class="text-gray-500">No hay compras con estos filtros.</p>'; return; }
+  
   filtradas.forEach(c => {
     const arts = (c.articulos || []).map(a => `<li>${a.cantidad} × ${a.articulo}</li>`).join('');
     cont.innerHTML += `
@@ -2442,22 +2469,101 @@ function renderCompras(compras) {
         <div class="text-sm text-gray-600">Solicitó: <b>${c.solicitado_por || '—'}</b> | Fecha: ${c.fecha || '—'}</div>
         <ul class="text-sm mt-1 list-disc list-inside">${arts}</ul>
         ${c.observaciones ? `<div class="text-sm mt-1">📝 ${c.observaciones}</div>` : ''}
-        <div class="mt-2"><button onclick="eliminarCompra(${c.id})" class="bg-red-100 px-2 py-1 rounded text-sm">🗑️ Eliminar</button></div>
+        <div class="mt-3 flex gap-2">
+          <button onclick="verCompra(${c.id})" class="btn-ver">👁️ Ver</button>
+          <button onclick="imprimirCompra(${c.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
+          <button onclick="eliminarCompra(${c.id})" class="btn-eliminar">🗑️ Eliminar</button>
+        </div>
       </div>`;
   });
 }
+
 function limpiarFiltrosCompras() {
   document.getElementById('filtroCompraProveedor').value = '';
   document.getElementById('filtroCompraSolicitante').value = '';
   document.getElementById('filtroCompraFecha').value = '';
   cargarCompras();
 }
+
 async function eliminarCompra(id) {
   if (!confirm('¿Eliminar esta compra?')) return;
-  try { await apiRequest(`/api/compras/${id}`, 'DELETE'); await cargarCompras(); alert('🗑️ Eliminada'); }
+  try { 
+    await apiRequest(`/api/compras/${id}`, 'DELETE'); 
+    await cargarCompras(); 
+    alert('🗑️ Eliminada'); 
+  }
   catch (e) { alert('❌ Error: ' + e.message); }
 }
 
+// ============================================================
+// VER Y IMPRIMIR COMPRAS
+// ============================================================
+function generarHTMLCompra(c) {
+  const arts = (c.articulos || []).map(a => `
+    <tr>
+      <td style="text-align:center; width: 20%;">${a.cantidad}</td>
+      <td>${a.articulo}</td>
+    </tr>
+  `).join('');
+
+  return `
+    <div class="header-impresion">
+      ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
+      <div>
+        <div class="titulo-principal">Sistema de Mantenimiento</div>
+        <div class="subtitulo-header">Solicitud de Compra</div>
+        <div class="folio-header">Folio: ${c.folio || '#' + c.id} | Fecha: ${c.fecha}</div>
+      </div>
+    </div>
+    
+    <table class="mb-4">
+      <tr><td>Proveedor</td><td>${c.proveedor_nombre || '—'}</td></tr>
+      <tr><td>Solicitado por</td><td>${c.solicitado_por || '—'}</td></tr>
+      ${c.observaciones ? `<tr><td>Observaciones</td><td class="descripcion-celda">${c.observaciones}</td></tr>` : ''}
+    </table>
+
+    <table style="width: 100%; border-collapse: collapse;">
+      <thead>
+        <tr style="background:#f3f4f6;">
+          <th style="border:1px solid #d1d5db; padding:8px; text-align:center;">Cantidad</th>
+          <th style="border:1px solid #d1d5db; padding:8px; text-align:left;">Artículo</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${arts}
+      </tbody>
+    </table>
+
+    <div class="firmas">
+      <div class="firma-item">
+        <div class="firma-nombre">${c.solicitado_por || '—'}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Solicitó</div>
+      </div>
+      <div class="firma-item">
+        <div class="firma-nombre">${nombreTitular()}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Autorizó</div>
+      </div>
+    </div>
+    <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio: ${c.folio || c.id}</span></div>`;
+}
+
+function verCompra(id) {
+  const c = (window.comprasCache || []).find(x => x.id === id);
+  if (!c) { alert('⚠️ No se encontró la compra. Refresca la página.'); return; }
+  vistaPreviaActual = { tipo: 'compra', id };
+  document.getElementById('vistaPreviaContenido').innerHTML = generarHTMLCompra(c);
+  document.getElementById('modalVistaPrevia').classList.add('activo');
+}
+
+function imprimirCompra(id) {
+  const c = (window.comprasCache || []).find(x => x.id === id);
+  if (!c) { alert('⚠️ No se encontró la compra. Refresca la página.'); return; }
+  document.getElementById('formatoImpresion').innerHTML = generarHTMLCompra(c);
+  setTimeout(() => { window.print(); }, 100);
+}
+  
 // ============================================================
 // SECCIONES
 // ============================================================
