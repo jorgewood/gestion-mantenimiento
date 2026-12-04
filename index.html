@@ -2549,14 +2549,15 @@ function generarHTMLCompra(c) {
         <div class="firma-cargo">Solicitó</div>
       </div>
       <div class="firma-item">
-        <div class="firma-nombre">${nombreTitular()}</div>
+        <!-- Aquí dejamos el espacio en blanco para que lo firme quien autorice -->
+        <div class="firma-nombre">&nbsp;</div>
         <div class="linea"></div>
         <div class="firma-cargo">Autorizó</div>
       </div>
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio: ${c.folio || c.id}</span></div>`;
 }
-
+  
 function verCompra(id) {
   const c = (window.comprasCache || []).find(x => x.id === id);
   if (!c) { alert('⚠️ No se encontró la compra. Refresca la página.'); return; }
