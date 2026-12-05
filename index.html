@@ -575,8 +575,8 @@
       <label class="font-semibold text-sm">Observaciones</label>
       <textarea id="compraObservaciones" class="w-full border rounded px-3 py-2 mb-3"></textarea>
     <div class="flex gap-2 mt-3">
-      <button onclick="guardarOrdenCompra()" class="bg-colegio-azul text-white px-4 py-2 rounded">Generar Solicitud de Compra</button>
-      <button id="btnCancelarEdicionCompra" onclick="cancelarEdicionCompra()" class="bg-gray-200 px-4 py-2 rounded hidden">Cancelar</button>
+      <button id="btnGuardarCompra" onclick="guardarOrdenCompra()" class="bg-colegio-azul text-white px-4 py-2 rounded">Generar Solicitud de Compra</button>
+      <button id="btnCancelarEdicionCompra" onclick="cancelarEdicionCompra()" class="bg-gray-300 text-gray-800 px-4 py-2 rounded hidden">Cancelar Edición</button>
     </div>
     <div class="bg-white rounded shadow p-3 mb-3 grid grid-cols-1 md:grid-cols-4 gap-2">
       <input id="filtroCompraProveedor" placeholder="Proveedor" class="border rounded px-3 py-2" oninput="cargarCompras()">
@@ -2408,9 +2408,8 @@ function agregarArticuloCompra(cant = 1, unidad = 'pzas', articulo = '') {
     <button onclick="this.parentElement.remove()" class="bg-red-100 px-2 py-1 rounded text-sm">✕</button>`;
   cont.appendChild(div);
 }
-  
+
 async function guardarOrdenCompra() {
-  // Usamos ?. por si el input oculto no existe (evita que truene)
   const editandoId = document.getElementById('editandoCompraId')?.value;
   const proveedor_id = parseInt(document.getElementById('compraProveedor').value);
   const solicitado_por = document.getElementById('compraSolicitadoPor').value.trim();
@@ -2440,38 +2439,19 @@ async function guardarOrdenCompra() {
 
   try {
     if (editandoId) {
-      // --- ES UNA EDICIÓN ---
       await apiRequest(`/api/compras/${editandoId}`, 'PUT', payload);
       alert('✅ Compra actualizada correctamente');
-      
-      // 🛡️ PROTECCIÓN: Verificamos que los botones existan antes de cambiarles el texto
-      const btnGuardar = document.getElementById('btnGuardarCompra');
-      if (btnGuardar) btnGuardar.textContent = 'Generar Solicitud de Compra';
-      
-      const btnCancelar = document.getElementById('btnCancelarEdicionCompra');
-      if (btnCancelar) btnCancelar.classList.add('hidden');
-      
-      // Limpiamos el ID para que la próxima sea una compra nueva
-      if (document.getElementById('editandoCompraId')) {
-        document.getElementById('editandoCompraId').value = '';
-      }
-
+      cancelarEdicionCompra();
     } else {
-      // --- ES UNA COMPRA NUEVA ---
       const resp = await apiRequest('/api/compras', 'POST', payload);
       alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
       document.getElementById('listaArticulosCompra').innerHTML = '';
       document.getElementById('compraObservaciones').value = '';
     }
-    
-    // Recargamos la lista siempre (pase lo que pase)
     cargarCompras();
-    
-  } catch (e) { 
-    alert('❌ Error: ' + e.message); 
-  }
+  } catch (e) { alert('❌ Error: ' + e.message); }
 }
-  
+
 async function cargarCompras() {
   try { 
     const compras = await apiRequest('/api/compras'); 
@@ -2503,15 +2483,11 @@ function renderCompras(compras) {
   
   filtradas.forEach(c => {
     const arts = (c.articulos || []).map(a => {
-  // Si el artículo ya trae la cantidad y unidad en el texto (ej. "5 pzas de Felpa")
-  // lo limpiamos para que no se duplique
-  const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt|Cja)\s+de\s+(.*)$/i);
-  if (match) {
-    return `<li>${match[1]} ${match[2]} — ${match[3]}</li>`;
-  }
-  // Si no lo trae (por compras viejas), lo mostramos normal
-  return `<li>${a.cantidad} × ${a.articulo}</li>`;
-}).join('');
+      const match = a.articulo.match(/^(\d+(?:\.\d+)?)\s+(Lts|Pzas|Pqt|Cja)\s+de\s+(.*)$/i);
+      if (match) return `<li>${match[1]} ${match[2]} — ${match[3]}</li>`;
+      return `<li>${a.cantidad} × ${a.articulo}</li>`;
+    }).join('');
+    
     cont.innerHTML += `
       <div class="border rounded-lg p-4 bg-white shadow-sm">
         <div class="font-bold">${c.folio || '#' + c.id} — ${c.proveedor_nombre || 'Sin proveedor'}</div>
@@ -2532,18 +2508,15 @@ function editarCompra(id) {
   const c = (window.comprasCache || []).find(x => x.id === id);
   if (!c) return;
 
-  // Llenar el formulario
   document.getElementById('editandoCompraId').value = c.id;
   document.getElementById('compraProveedor').value = c.proveedor_id;
   document.getElementById('compraSolicitadoPor').value = c.solicitado_por || '';
   document.getElementById('compraObservaciones').value = c.observaciones || '';
   
-  // Llenar los artículos
   document.getElementById('listaArticulosCompra').innerHTML = '';
   if (c.articulos && c.articulos.length > 0) {
     c.articulos.forEach(a => {
-      // Revisamos si el artículo ya tiene la unidad incluida (ej. "5 Lts de Pintura")
-      const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt)\s+de\s+(.*)$/i);
+      const match = a.articulo.match(/^(\d+(?:\.\d+)?)\s+(Lts|Pzas|Pqt|Cja)\s+de\s+(.*)$/i);
       if (match) {
         agregarArticuloCompra(parseFloat(match[1]), match[2].toLowerCase(), match[3]);
       } else {
@@ -2554,33 +2527,21 @@ function editarCompra(id) {
     agregarArticuloCompra();
   }
 
-  // Cambiar botones
   document.getElementById('btnGuardarCompra').textContent = '💾 Guardar Cambios';
   document.getElementById('btnCancelarEdicionCompra').classList.remove('hidden');
-  
-  // Hacer scroll al formulario
   document.getElementById('compraProveedor').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function cancelarEdicionCompra() {
-  // 1. Limpiar el ID de edición
-  const inputId = document.getElementById('editandoCompraId');
-  if (inputId) inputId.value = '';
-  
-  // 2. Limpiar los campos del formulario
+  document.getElementById('editandoCompraId').value = '';
   document.getElementById('compraSolicitadoPor').value = '';
   document.getElementById('compraObservaciones').value = '';
   document.getElementById('listaArticulosCompra').innerHTML = '';
   
-  // 3. Regresar el botón principal a la normalidad
-  const btnGuardar = document.getElementById('btnGuardarCompra');
-  if (btnGuardar) btnGuardar.textContent = 'Generar Solicitud de Compra';
-  
-  // 4. Ocultar el botón de cancelar
-  const btnCancelar = document.getElementById('btnCancelarEdicionCompra');
-  if (btnCancelar) btnCancelar.classList.add('hidden');
+  document.getElementById('btnGuardarCompra').textContent = 'Generar Solicitud de Compra';
+  document.getElementById('btnCancelarEdicionCompra').classList.add('hidden');
 }
-  
+
 function limpiarFiltrosCompras() {
   document.getElementById('filtroCompraProveedor').value = '';
   document.getElementById('filtroCompraSolicitante').value = '';
@@ -2598,13 +2559,9 @@ async function eliminarCompra(id) {
   catch (e) { alert('❌ Error: ' + e.message); }
 }
 
-// ============================================================
-// VER Y IMPRIMIR COMPRAS (Con la columna de unidad)
-// ============================================================
 function generarHTMLCompra(c) {
   const arts = (c.articulos || []).map(a => {
-    // Separar la cantidad, la unidad y el nombre del artículo si viene juntos
-    const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt)\s+de\s+(.*)$/i);
+    const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt|Cja)\s+de\s+(.*)$/i);
     let cantidad = a.cantidad;
     let unidad = '';
     let nombre = a.articulo;
