@@ -2401,14 +2401,16 @@ function agregarArticuloCompra(cant = 1, unidad = 'pzas', articulo = '') {
       <option value="pzas" ${unidad === 'pzas' ? 'selected' : ''}>Pzas</option>
       <option value="lts" ${unidad === 'lts' ? 'selected' : ''}>Lts</option>
       <option value="pqt" ${unidad === 'pqt' ? 'selected' : ''}>Pqt</option>
+      <option value="cja" ${unidad === 'cja' ? 'selected' : ''}>Cja</option>
     </select>
     <input type="text" placeholder="Artículo" class="flex-1 border rounded px-2 py-1" value="${articulo}">
     <button onclick="this.parentElement.remove()" class="bg-red-100 px-2 py-1 rounded text-sm">✕</button>`;
   cont.appendChild(div);
 }
-
+  
 async function guardarOrdenCompra() {
-  const editandoId = document.getElementById('editandoCompraId').value;
+  // Usamos ?. por si el input oculto no existe (evita que truene)
+  const editandoId = document.getElementById('editandoCompraId')?.value;
   const proveedor_id = parseInt(document.getElementById('compraProveedor').value);
   const solicitado_por = document.getElementById('compraSolicitadoPor').value.trim();
   const observaciones = document.getElementById('compraObservaciones').value.trim();
@@ -2437,19 +2439,38 @@ async function guardarOrdenCompra() {
 
   try {
     if (editandoId) {
+      // --- ES UNA EDICIÓN ---
       await apiRequest(`/api/compras/${editandoId}`, 'PUT', payload);
       alert('✅ Compra actualizada correctamente');
-      cancelarEdicionCompra();
+      
+      // 🛡️ PROTECCIÓN: Verificamos que los botones existan antes de cambiarles el texto
+      const btnGuardar = document.getElementById('btnGuardarCompra');
+      if (btnGuardar) btnGuardar.textContent = 'Generar Solicitud de Compra';
+      
+      const btnCancelar = document.getElementById('btnCancelarEdicionCompra');
+      if (btnCancelar) btnCancelar.classList.add('hidden');
+      
+      // Limpiamos el ID para que la próxima sea una compra nueva
+      if (document.getElementById('editandoCompraId')) {
+        document.getElementById('editandoCompraId').value = '';
+      }
+
     } else {
+      // --- ES UNA COMPRA NUEVA ---
       const resp = await apiRequest('/api/compras', 'POST', payload);
       alert('✅ Compra generada. Folio: ' + (resp.folio || resp.id));
       document.getElementById('listaArticulosCompra').innerHTML = '';
       document.getElementById('compraObservaciones').value = '';
     }
+    
+    // Recargamos la lista siempre (pase lo que pase)
     cargarCompras();
-  } catch (e) { alert('❌ Error: ' + e.message); }
+    
+  } catch (e) { 
+    alert('❌ Error: ' + e.message); 
+  }
 }
-
+  
 async function cargarCompras() {
   try { 
     const compras = await apiRequest('/api/compras'); 
