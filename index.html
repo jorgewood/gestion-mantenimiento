@@ -575,7 +575,7 @@
       <label class="font-semibold text-sm">Observaciones</label>
       <textarea id="compraObservaciones" class="w-full border rounded px-3 py-2 mb-3"></textarea>
       <button onclick="guardarOrdenCompra()" class="bg-colegio-azul text-white px-4 py-2 rounded">Generar Solicitud de Compra</button>
-      <button id="btnCancelarEdicionCompra" onclick="cancelarEdicionCompra()" class="bg-gray-200 px-4 py-2 rounded hidden">Cancelar Edición</button>
+      <button id="btnCancelarEdicionCompra" onclick="cancelarEdicionCompra()" class="bg-gray-200 px-4 py-2 rounded hidden">Cancelar</button>
     </div>
     <div class="bg-white rounded shadow p-3 mb-3 grid grid-cols-1 md:grid-cols-4 gap-2">
       <input id="filtroCompraProveedor" placeholder="Proveedor" class="border rounded px-3 py-2" oninput="cargarCompras()">
@@ -2501,7 +2501,16 @@ function renderCompras(compras) {
   if (!filtradas.length) { cont.innerHTML = '<p class="text-gray-500">No hay compras con estos filtros.</p>'; return; }
   
   filtradas.forEach(c => {
-    const arts = (c.articulos || []).map(a => `<li>${a.cantidad} × ${a.articulo}</li>`).join('');
+    const arts = (c.articulos || []).map(a => {
+  // Si el artículo ya trae la cantidad y unidad en el texto (ej. "5 pzas de Felpa")
+  // lo limpiamos para que no se duplique
+  const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt|Cja)\s+de\s+(.*)$/i);
+  if (match) {
+    return `<li>${match[1]} ${match[2]} — ${match[3]}</li>`;
+  }
+  // Si no lo trae (por compras viejas), lo mostramos normal
+  return `<li>${a.cantidad} × ${a.articulo}</li>`;
+}).join('');
     cont.innerHTML += `
       <div class="border rounded-lg p-4 bg-white shadow-sm">
         <div class="font-bold">${c.folio || '#' + c.id} — ${c.proveedor_nombre || 'Sin proveedor'}</div>
@@ -2553,14 +2562,24 @@ function editarCompra(id) {
 }
 
 function cancelarEdicionCompra() {
-  document.getElementById('editandoCompraId').value = '';
+  // 1. Limpiar el ID de edición
+  const inputId = document.getElementById('editandoCompraId');
+  if (inputId) inputId.value = '';
+  
+  // 2. Limpiar los campos del formulario
   document.getElementById('compraSolicitadoPor').value = '';
   document.getElementById('compraObservaciones').value = '';
   document.getElementById('listaArticulosCompra').innerHTML = '';
-  document.getElementById('btnGuardarCompra').textContent = 'Generar Solicitud de Compra';
-  document.getElementById('btnCancelarEdicionCompra').classList.add('hidden');
+  
+  // 3. Regresar el botón principal a la normalidad
+  const btnGuardar = document.getElementById('btnGuardarCompra');
+  if (btnGuardar) btnGuardar.textContent = 'Generar Solicitud de Compra';
+  
+  // 4. Ocultar el botón de cancelar
+  const btnCancelar = document.getElementById('btnCancelarEdicionCompra');
+  if (btnCancelar) btnCancelar.classList.add('hidden');
 }
-
+  
 function limpiarFiltrosCompras() {
   document.getElementById('filtroCompraProveedor').value = '';
   document.getElementById('filtroCompraSolicitante').value = '';
