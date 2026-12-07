@@ -1231,7 +1231,7 @@ async function cargarMisSolicitudes() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
     
     lista.innerHTML += `
       <div class="border rounded-lg p-4 bg-white shadow-sm ${claseExtra}">
@@ -1332,7 +1332,7 @@ async function cargarBandejaProyectos() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
 
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
@@ -1420,7 +1420,7 @@ async function cargarBandejaRedes() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
     
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
@@ -1664,7 +1664,7 @@ async function filtrarSolicitudesCoordinacion() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
 
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${clase} shadow-sm">
