@@ -2117,6 +2117,14 @@ function limpiarFiltrosOrdenes() {
 function verOrden(id) {
   const o = (window.ordenesCache || []).find(x => x.id === id);
   if (!o) { alert('⚠️ No se encontró la orden. Refresca la página.'); return; }
+  
+  // Detectar si ya está concluida para poner los datos reales
+  const estaConcluida = o.estado === 'CONCLUIDO';
+  const valFechaAtencion = estaConcluida && o.fechaAtencion ? o.fechaAtencion : '&nbsp;';
+  const valHoraInicio = estaConcluida && o.horaInicio ? o.horaInicio : '&nbsp;';
+  const valHoraFin = estaConcluida && o.horaFin ? o.horaFin : '&nbsp;';
+  const valRecibidoPor = estaConcluida && o.recibidoPor ? o.recibidoPor : '&nbsp;';
+
   const html = `
     <div class="header-impresion">
       ${logoDataURL ? `<img src="${logoDataURL}" class="logo-impresion">` : ''}
@@ -2132,21 +2140,31 @@ function verOrden(id) {
       <tr><td>Solicitante</td><td>${o.solicitante || '—'}</td></tr>
       <tr><td>Área</td><td>${o.area || '—'}</td></tr>
       <tr><td>Descripción</td><td class="descripcion-celda">${o.descripcion || '—'}</td></tr>
-      ${o.fechaAtencion ? `<tr><td>Fecha de atención</td><td>${o.fechaAtencion}</td></tr>` : ''}
-      ${o.horaInicio ? `<tr><td>Hora inicio</td><td>${o.horaInicio}</td></tr>` : ''}
-      ${o.horaFin ? `<tr><td>Hora fin</td><td>${o.horaFin}</td></tr>` : ''}
-      ${o.recibidoPor ? `<tr><td>Recibido por</td><td>${o.recibidoPor}</td></tr>` : ''}
+      <tr><td>Fecha de atención</td><td>${valFechaAtencion}</td></tr>
+      <tr><td>Hora inicio</td><td>${valHoraInicio}</td></tr>
+      <tr><td>Hora fin</td><td>${valHoraFin}</td></tr>
+      <tr><td>Recibido por</td><td>${valRecibidoPor}</td></tr>
     </table>
     <div class="firmas">
-      <div class="firma-item"><div class="firma-nombre">${o.empleado_nombre || '—'}</div><div class="linea"></div><div class="firma-cargo">Empleado</div></div>
-      <div class="firma-item"><div class="firma-nombre">${nombreTitular()}</div><div class="linea"></div><div class="firma-cargo">${cargoResponsableMantenimiento()}</div></div>
+      <div class="firma-item">
+        <div class="firma-nombre">${o.empleado_nombre || '—'}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Empleado que atiende</div>
+      </div>
+      <div class="firma-item">
+        <!-- Aquí ya está la corrección: usa el nombre de quien recibió -->
+        <div class="firma-nombre">${estaConcluida && o.recibidoPor ? o.recibidoPor : '&nbsp;'}</div>
+        <div class="linea"></div>
+        <div class="firma-cargo">Recibió el servicio</div>
+      </div>
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>OT-${o.id}</span></div>`;
+    
   vistaPreviaActual = { tipo: 'orden', id };
   document.getElementById('vistaPreviaContenido').innerHTML = html;
   document.getElementById('modalVistaPrevia').classList.add('activo');
 }
-
+  
 // ============================================================
 // IMPRIMIR ORDEN EN BLANCO
 // ============================================================
