@@ -1826,16 +1826,27 @@ function cerrarModalGenerarOrden() {
 async function confirmarGenerarOrdenesMultiples() {
   const idSolicitud = parseInt(document.getElementById('solicitudIdParaOrden').value);
   const seleccionados = Array.from(document.querySelectorAll('.empleado-orden-checkbox:checked')).map(cb => parseInt(cb.value));
+  
   if (seleccionados.length === 0) { alert('⚠️ Selecciona al menos un empleado'); return; }
+  
   try {
     await apiRequest(`/api/solicitudes/${idSolicitud}/ordenes/bulk`, 'POST', { empleados: seleccionados });
     await cargarDatosIniciales();
+    
+    // Cerramos el modal y recargamos la vista actual
     cerrarModalGenerarOrden();
+    
+    // Aquí estaba el error, ahora ya está protegido
+    if (typeof recargarVistaActual === 'function') {
+      recargarVistaActual();
+    }
+    
     alert(`✅ Se generaron ${seleccionados.length} orden(es) de trabajo`);
-    recargarVistaActual();
-  } catch (e) { alert('❌ Error: ' + e.message); }
+  } catch (e) { 
+    alert('❌ Error: ' + e.message); 
+  }
 }
-
+  
 // ============================================================
 // CONFIGURACIÓN
 // ============================================================
@@ -2813,6 +2824,22 @@ async function resetCicloEscolar() {
 // ============================================================
 // INICIALIZACIÓN
 // ============================================================
+function recargarVistaActual() {
+  const seccion = document.querySelector('main>section:not(.hidden)');
+  if (!seccion) return;
+  
+  if (seccion.id === 'misSolicitudes') cargarMisSolicitudes();
+  else if (seccion.id === 'bandejaProyectos') cargarBandejaProyectos();
+  else if (seccion.id === 'bandejaRedes') cargarBandejaRedes();
+  else if (seccion.id === 'panelOrdenes') cargarOrdenes();
+  else if (seccion.id === 'panelIncidencias') cargarIncidencias();
+  else if (seccion.id === 'panelCompras') cargarCompras();
+  else if (seccion.id === 'panelCoordinacion') {
+    if (!document.getElementById('adminSolicitudes').classList.contains('hidden')) {
+      filtrarSolicitudesCoordinacion();
+    }
+  }
+}
 document.addEventListener('DOMContentLoaded', () => {
   recuperarSesion();
 });
