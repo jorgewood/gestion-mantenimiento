@@ -1037,7 +1037,92 @@ function mostrarSeccion(id, subpanel = 'solicitudes') {
 function mostrarCamposEvento() {
   document.getElementById('camposEvento').classList.toggle('hidden', document.getElementById('tipoSolicitud').value !== 'evento');
 }
+  
+// ============================================================
+// EDICIÓN Y CANCELACIÓN DE SOLICITUDES
+// ============================================================
+async function editarSolicitud(id) {
+  try {
+    const ordenes = await cargarOrdenesHijas(id);
+    const pendientes = ordenes.filter(o => o.estado === 'PENDIENTE').length;
+    if (pendientes > 0) {
+      if (!confirm(`⚠️ Esta solicitud tiene ${pendientes} orden(es) pendiente(s).\n¿Editar de todos modos?`)) return;
+    }
+  } catch (e) {}
+  const s = solicitudes.find(x => x.id === id);
+  if (!s) return;
+  const p = usuarioActivo.permisos || [];
+  const esSupervisor = p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes');
+  const esCreador = s.solicitante === usuarioActivo.nombre;
+  
+  if (esCreador && p.includes('proyectos')) {
+    if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
+    cargarDatosEdicion(s);
+    return;
+  }
+  if (!esSupervisor) {
+    if (s.estado === 'RECHAZADA') { alert('❌ No se puede modificar una solicitud rechazada.'); return; }
+    if (s.estado === 'DESBLOQUEADA' && esCreador) { cargarDatosEdicion(s); return; }
+    if (s.estado === 'PENDIENTE_PROYECTOS') { alert('🔒 Esta solicitud está BLOQUEADA mientras el supervisor la revisa.'); return; }
+    if (s.estado === 'APROBADA' || esConcluida(s.estado)) { alert('🔒 Esta solicitud ya fue autorizada/concluida. Pide a tu supervisor que la desbloquee.'); return; }
+    alert('🔒 No tienes permiso para modificar esta solicitud.');
+    return;
+  }
+  if (s.estado === 'APROBADA' || esConcluida(s.estado)) {
+    if (confirm('⚠️ Esta solicitud ya está autorizada/concluida.\n\n¿Deseas abrir el editor de todos modos?')) cargarDatosEdicion(s);
+    return;
+  }
+  cargarDatosEdicion(s);
+}
 
+function cargarDatosEdicion(s) {
+  document.getElementById('idEditarSol').value = s.id;
+  document.getElementById('tituloFormSol').innerHTML = '📝 Editar Solicitud #' + s.id + (s.estado === 'DESBLOQUEADA' ? ' 🔓' : '');
+  document.getElementById('tipoSolicitud').value = s.tipo;
+  document.getElementById('areaSolicitante').value = s.area;
+  document.getElementById('nombreSolicitante').value = s.solicitante;
+  document.getElementById('descripcionSol').value = s.descripcion;
+  document.getElementById('fechaSolicitud').value = s.fechaSolicitud;
+  document.getElementById('fechaSolicitud').removeAttribute('min');
+  if (s.tipo === 'evento') {
+    document.getElementById('nombreEvento').value = s.nombreEvento || '';
+    document.getElementById('fechaEvento').value = s.fechaEvento || '';
+    document.getElementById('lugarEvento').value = s.lugarEvento || '';
+    document.getElementById('camposEvento').classList.remove('hidden');
+  } else {
+    document.getElementById('nombreEvento').value = '';
+    document.getElementById('fechaEvento').value = '';
+    document.getElementById('lugarEvento').value = '';
+    document.getElementById('camposEvento').classList.add('hidden');
+  }
+  const deptos = Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento'];
+  document.querySelectorAll('.depto-checkbox').forEach(cb => { cb.checked = deptos.includes(cb.value); });
+  actualizarResumenDeptos();
+  document.getElementById('btnGuardarSol').className = 'btn-guardar-edicion';
+  document.getElementById('btnIconoGuardar').className = 'fas fa-save';
+  document.getElementById('btnTextoGuardar').textContent = 'Guardar Cambios';
+  document.getElementById('btnCancelarSol').classList.remove('hidden');
+  mostrarSeccion('nuevaSolicitud');
+}
+
+function cancelarEdicionSol() {
+  document.getElementById('idEditarSol').value = '0';
+  document.getElementById('tituloFormSol').innerHTML = '📝 Nueva Solicitud';
+  document.getElementById('tipoSolicitud').value = 'servicio';
+  document.getElementById('areaSolicitante').value = 'Preescolar';
+  document.getElementById('nombreSolicitante').value = '';
+  document.getElementById('descripcionSol').value = '';
+  document.getElementById('fechaSolicitud').value = '';
+  document.getElementById('nombreEvento').value = '';
+  document.getElementById('fechaEvento').value = '';
+  document.getElementById('lugarEvento').value = '';
+  document.getElementById('camposEvento').classList.add('hidden');
+  document.querySelectorAll('.depto-checkbox').forEach(cb => cb.checked = false);
+  actualizarResumenDeptos();
+  document.getElementById('btnCancelarSol').classList.add('hidden');
+  actualizarTextoBoton();
+}
+  
 // ============================================================
 // GUARDAR SOLICITUD
 // ============================================================
@@ -1500,6 +1585,8 @@ async function filtrarSolicitudesCoordinacion() {
     let btnModificar = (puedeModificar && esAdmin) ? `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>` : '';
     let btnWhatsApp = (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) ? `<button onclick="enviarWhatsApp(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>` : '';
         let obsHTML = '';
+    let btnGenerarOrden = (s.estado === 'APROBADA' && s.tipo === 'servicio' && esAdmin)
+      ? `<button onclick="abrirModalOrden(${s.id})" class="bg-purple-600 text-white px-3 py-1 rounded text-sm">📋 Generar Orden</button>` : ''; 
     if (s.observaciones && s.observaciones.length > 0) {
       obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
       s.observaciones.forEach((obs) => { obsHTML += `<div class="observacion-item"><div><div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div><div class="obs-texto">${obs.texto}</div></div></div>`; });
