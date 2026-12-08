@@ -844,9 +844,12 @@ async function sincronizarDatos() {
     nombreResponsableMantenimiento = config.nombreResponsableMantenimiento || 'Ricardo Madera';
     nombreResponsableRedes = config.nombreResponsableRedes || '';
     logoDataURL = config.logoDataURL || '';
+    
+    // 🛡️ NUEVO: Si el servidor responde bien, sobreescribimos el respaldo local con los datos frescos
     guardarRespaldoLocal();
     return true;
   } catch (error) {
+    // Si falla (offline), usamos el respaldo
     const respaldo = cargarRespaldoLocal();
     if (respaldo) {
       usuarios = respaldo.usuarios || {};
