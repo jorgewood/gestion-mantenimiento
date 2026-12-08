@@ -2217,12 +2217,14 @@ async function eliminarOrden(id) {
 // CAPTURA Y CONCLUSIÓN DE ORDEN
 // ============================================================
 function abrirModalCaptura(ordenId, solicitudId) {
+  // Validamos el estado real de la solicitud madre antes de dejar abrir el modal
   const solMadre = solicitudes.find(x => x.id === solicitudId);
-  if (!solMadre) { alert('❌ No se encontró la solicitud vinculada.'); return; }
-  if (solMadre.estado !== 'APROBADA' && solMadre.estado !== 'EN_PROCESO') {
-    alert(`⛔ No se puede concluir esta orden.\n\nLa solicitud #${solicitudId} se encuentra en estado: ${solMadre.estado}.\n\nDebes autorizar o bloquear la solicitud madre antes de capturar la orden.`);
+  
+  if (solMadre && solMadre.estado !== 'APROBADA' && solMadre.estado !== 'EN_PROCESO') {
+    alert(`⛔ No se puede concluir esta orden.\n\nLa solicitud #${solicitudId} ya está en estado: ${solMadre.estado}.\n\nSi necesitas capturar la orden, primero desbloquea la solicitud en la Bandeja de Proyectos.`);
     return;
   }
+
   document.getElementById('capturaOrdenId').value = ordenId;
   document.getElementById('capturaSolicitudId').value = solicitudId;
   document.getElementById('capturaFecha').value = new Date().toISOString().split('T')[0];
@@ -2243,18 +2245,32 @@ async function guardarCapturaOrden() {
   const horaInicio = document.getElementById('capturaHoraInicio').value;
   const horaFin = document.getElementById('capturaHoraFin').value;
   const recibidoPor = document.getElementById('capturaRecibidoPor').value.trim();
+  
   if (!fechaAtencion || !horaInicio || !horaFin || !recibidoPor) { alert('⚠️ Completa todos los campos'); return; }
+  
   try {
     await apiRequest(`/api/ordenes/${id}`, 'PUT', {
       fechaAtencion, horaInicio, horaFin, recibidoPor, solicitud_id: solicitudId, concluidoPor: usuarioActivo.nombre
     });
+    
     cerrarModalCaptura();
-    await cargarDatosIniciales();
-    alert('✅ Orden concluida');
-    recargarVistaActual();
-  } catch (e) { alert('❌ Error: ' + e.message); }
+    await cargarDatosIniciales(); // Recarga las solicitudes (para que se entere de que ya se concluyó)
+    
+    // Recargamos la vista actual dependiendo de dónde estemos parados
+    const seccion = document.querySelector('main>section:not(.hidden)');
+    if (seccion) {
+      if (seccion.id === 'panelCoordinacion') await filtrarSolicitudesCoordinacion();
+      else if (seccion.id === 'bandejaProyectos') await cargarBandejaProyectos();
+      else if (seccion.id === 'bandejaRedes') await cargarBandejaRedes();
+      else if (seccion.id === 'misSolicitudes') await cargarMisSolicitudes();
+    }
+    
+    alert('✅ Orden concluida correctamente');
+  } catch (e) { 
+    alert('❌ Error: ' + e.message); 
+  }
 }
-
+  
 // ============================================================
 // INCIDENCIAS
 // ============================================================
