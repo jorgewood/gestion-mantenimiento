@@ -1285,8 +1285,16 @@ async function cargarMisSolicitudes() {
   if (fFecha) mis = mis.filter(s => s.fechaSolicitud === fFecha || s.fechaEvento === fFecha);
   if (fEstado) mis = mis.filter(s => s.estado === fEstado);
   mis.sort((a, b) => {
-    if (tabMisActiva === 'evento') return new Date(a.fechaEvento || a.fechaSolicitud) - new Date(b.fechaEvento || b.fechaSolicitud);
-    return new Date(b.fechaSolicitud) - new Date(a.fechaSolicitud);
+    if (tabMisActiva === 'evento') {
+      // Ordena por la fecha del evento más próxima
+      const fechaA = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
+      const fechaB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
+      return fechaA - fechaB;
+    }
+     // Para SERVICIOS: las más antiguas primero
+    const fechaA = new Date(a.fecha_creacion || a.fechaSolicitud).getTime();
+    const fechaB = new Date(b.fecha_creacion || b.fechaSolicitud).getTime();
+    return fechaA - fechaB; // <--- Aquí cambió
   });
   if (mis.length === 0) { lista.innerHTML = '<p class="text-gray-500">No tienes solicitudes registradas con estos filtros.</p>'; return; }
 
@@ -1375,8 +1383,15 @@ async function cargarBandejaProyectos() {
   if (fFecha) proyectos = proyectos.filter(s => s.fechaEvento === fFecha || s.fechaSolicitud === fFecha);
   if (fEstado) proyectos = proyectos.filter(s => s.estado === fEstado);
   proyectos.sort((a, b) => {
-    if (tabProyActiva === 'evento') return new Date(a.fechaEvento || a.fechaSolicitud) - new Date(b.fechaEvento || b.fechaSolicitud);
-    return new Date(b.fechaSolicitud) - new Date(a.fechaSolicitud);
+    if (tabProyActiva === 'evento') {
+      const fechaA = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
+      const fechaB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
+      return fechaA - fechaB;
+    }
+    // Para SERVICIOS: las más antiguas primero
+    const fechaA = new Date(a.fecha_creacion || a.fechaSolicitud).getTime();
+    const fechaB = new Date(b.fecha_creacion || b.fechaSolicitud).getTime();
+    return fechaA - fechaB; // <--- Aquí cambió
   });
   if (proyectos.length === 0) { lista.innerHTML = '<p class="text-gray-500">✅ Sin solicitudes con estos filtros.</p>'; return; }
 
@@ -1462,8 +1477,15 @@ async function cargarBandejaRedes() {
   if (fFecha) redes = redes.filter(s => s.fechaEvento === fFecha || s.fechaSolicitud === fFecha);
   if (fEstado) redes = redes.filter(s => s.estado === fEstado);
   redes.sort((a, b) => {
-    if (tabRedesActiva === 'evento') return new Date(a.fechaEvento || a.fechaSolicitud) - new Date(b.fechaEvento || b.fechaSolicitud);
-    return new Date(b.fechaSolicitud) - new Date(a.fechaSolicitud);
+    if (tabRedesActiva === 'evento') {
+      const fechaA = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
+      const fechaB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
+      return fechaA - fechaB;
+    }
+    // Para SERVICIOS: las más antiguas primero
+    const fechaA = new Date(a.fecha_creacion || a.fechaSolicitud).getTime();
+    const fechaB = new Date(b.fecha_creacion || b.fechaSolicitud).getTime();
+    return fechaA - fechaB; // <--- Aquí cambió
   });
   if (redes.length === 0) { lista.innerHTML = '<p class="text-gray-500">✅ Sin solicitudes con estos filtros.</p>'; return; }
 
@@ -1549,12 +1571,18 @@ async function filtrarSolicitudesCoordinacion() {
   if (fEstado) filtradas = filtradas.filter(s => s.estado === fEstado);
   filtradas.sort((a, b) => {
     if (tabCoordActiva === 'evento') {
-      const fa = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
-      const fb = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
-      if (fa !== fb) return fa - fb;
-      return new Date(b.fecha_creacion || b.fechaSolicitud) - new Date(a.fecha_creacion || a.fechaSolicitud);
+      const fechaA = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
+      const fechaB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
+      
+      if (fechaA === fechaB) {
+        return new Date(a.fecha_creacion || a.fechaSolicitud) - new Date(b.fecha_creacion || b.fechaSolicitud);
+      }
+      return fechaA - fechaB;
     }
-    return new Date(b.fecha_creacion || b.fechaSolicitud) - new Date(a.fecha_creacion || a.fechaSolicitud);
+    // Para SERVICIOS: las más antiguas primero
+    const fechaA = new Date(a.fecha_creacion || a.fechaSolicitud).getTime();
+    const fechaB = new Date(b.fecha_creacion || b.fechaSolicitud).getTime();
+    return fechaA - fechaB; // <--- Aquí cambió
   });
   if (filtradas.length === 0) { lista.innerHTML = '<p class="text-gray-500">Sin solicitudes.</p>'; return; }
 
