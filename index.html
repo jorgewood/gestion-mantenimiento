@@ -1254,6 +1254,30 @@ async function cargarMisSolicitudes() {
       </div>`;
   }
 }
+    let ordenesHTML = '';
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    
+    lista.innerHTML += `
+      <div class="border rounded-lg p-4 bg-white shadow-sm ${claseExtra}">
+        <div class="font-bold">${s.tipo === 'servicio' ? '🛠️ Servicio' : '📅 Evento'} — ${s.area}</div>
+        <div class="mt-1">${badgesDeptos(s)}</div>
+        ${s.tipo === 'evento' && s.nombreEvento ? `<div class="text-sm font-semibold text-colegio-naranja mt-1">Evento: ${s.nombreEvento}</div>` : ''}
+        <div class="text-sm text-gray-600">Solicitante: <b>${s.solicitante}</b></div>
+        <div class="text-sm text-gray-600">Autorizó: <b>${s.autorizadoPor || 'Pendiente'}</b></div>
+        <div class="text-sm text-gray-600">Coordinador Mantenimiento: <b>${s.concluidoPor || 'Pendiente'}</b></div>
+        <div class="text-sm text-gray-600">Fecha de creación: ${formatearFechaLocal(s.fecha_creacion || s.fechaSolicitud)}</div>
+        ${s.tipo === 'evento' ? `<div class="text-sm text-colegio-naranja font-bold">📅 Fecha del Evento: ${s.fechaEvento} | Lugar: ${s.lugarEvento}</div>` : ''}
+        <div class="text-sm mt-1">${s.descripcion}</div>
+        <div class="mt-2 font-semibold">${est} ${badge}</div>
+        ${ordenesHTML}
+        <div class="mt-2 flex gap-2 flex-wrap">
+          <button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>
+          <button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
+          ${botonModificar}
+        </div>
+      </div>`;
+  }
+}
 function limpiarFiltrosMis() {
   document.getElementById('filtroMisBuscar').value = '';
   document.getElementById('filtroMisFecha').value = '';
