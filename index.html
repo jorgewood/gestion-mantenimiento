@@ -1499,10 +1499,7 @@ async function filtrarSolicitudesCoordinacion() {
     let btnObservacion = (puedeModificar && esAdmin) ? `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>` : '';
     let btnModificar = (puedeModificar && esAdmin) ? `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>` : '';
     let btnWhatsApp = (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) ? `<button onclick="enviarWhatsApp(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>` : '';
-    let btnGenerarOrden = (s.estado === 'APROBADA' && s.tipo === 'servicio' && esAdmin)
-      ? `<button onclick="abrirModalOrden(${s.id})" class="bg-purple-600 text-white px-3 py-1 rounded text-sm">📋 Generar Orden</button>` : '';
-
-    let obsHTML = '';
+        let obsHTML = '';
     if (s.observaciones && s.observaciones.length > 0) {
       obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
       s.observaciones.forEach((obs) => { obsHTML += `<div class="observacion-item"><div><div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div><div class="obs-texto">${obs.texto}</div></div></div>`; });
@@ -1535,6 +1532,7 @@ async function filtrarSolicitudesCoordinacion() {
       </div>`;
   }
 }
+
 function limpiarFiltros() {
   document.getElementById('filtroSolicitante').value = '';
   document.getElementById('filtroFecha').value = '';
@@ -1580,6 +1578,7 @@ function enviarWhatsApp(id) {
   }
   window.open('https://wa.me/' + numeroWhatsAppDestino + '?text=' + encodeURIComponent(mensaje), '_blank');
 }
+
 function enviarWhatsAppRedes(id) {
   const s = solicitudes.find(x => x.id === id);
   if (!numeroWhatsAppRedes) { alert('⚠️ Sin número WhatsApp Redes configurado'); return; }
@@ -1935,6 +1934,11 @@ function renderOrdenes(ordenes) {
     const badge = o.estado === 'CONCLUIDO'
       ? '<span class="badge-depto" style="background:#dcfce7;color:#166534;">✅ Concluida</span>'
       : '<span class="badge-depto" style="background:#fef9c3;color:#854d0e;">⏳ Pendiente</span>';
+    
+    // VALIDACIÓN PARA EL BOTÓN CONCLUIR EN ESTA VISTA
+    const solMadre = solicitudes.find(x => x.id === o.solicitud_id) || {};
+    const permiteConcluir = (solMadre.estado === 'APROBADA' || solMadre.estado === 'EN_PROCESO');
+    
     const btnConcluir = (o.estado === 'PENDIENTE' && permiteConcluir)
       ? `<button onclick="abrirModalCaptura(${o.id}, ${o.solicitud_id})" class="bg-green-600 text-white px-3 py-1 rounded text-sm">✅ Capturar y Concluir</button>`
       : '';
@@ -1975,7 +1979,6 @@ function verOrden(id) {
   const o = (window.ordenesCache || []).find(x => x.id === id);
   if (!o) { alert('⚠️ No se encontró la orden. Refresca la página.'); return; }
   
-  // Detectar si ya está concluida para poner los datos reales
   const estaConcluida = o.estado === 'CONCLUIDO';
   const valFechaAtencion = estaConcluida && o.fechaAtencion ? o.fechaAtencion : '&nbsp;';
   const valHoraInicio = estaConcluida && o.horaInicio ? o.horaInicio : '&nbsp;';
@@ -2009,24 +2012,19 @@ function verOrden(id) {
         <div class="firma-cargo">Empleado que atiende</div>
       </div>
       <div class="firma-item">
-        <!-- Aquí ya está la corrección: usa el nombre de quien recibió -->
         <div class="firma-nombre">${estaConcluida && o.recibidoPor ? o.recibidoPor : '&nbsp;'}</div>
         <div class="linea"></div>
         <div class="firma-cargo">Recibió el servicio</div>
       </div>
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>OT-${o.id}</span></div>`;
-    
   vistaPreviaActual = { tipo: 'orden', id };
   document.getElementById('vistaPreviaContenido').innerHTML = html;
   document.getElementById('modalVistaPrevia').classList.add('activo');
 }
-  
+
 // ============================================================
-// IMPRIMIR ORDEN EN BLANCO
-// ============================================================
-// ============================================================
-// IMPRIMIR ORDEN (en blanco si está pendiente, llena si está concluida)
+// IMPRIMIR ORDEN
 // ============================================================
 async function imprimirOrden(id) {
   let o = (window.ordenesCache || []).find(x => x.id === id);
@@ -2039,10 +2037,7 @@ async function imprimirOrden(id) {
   }
   if (!o) { alert('⚠️ No se encontró la orden #' + id); return; }
 
-  // 🔍 VALIDACIÓN: ¿Ya está concluida?
   const estaConcluida = o.estado === 'CONCLUIDO';
-
-  // Si está concluida, mostramos los datos capturados. Si no, van en blanco.
   const valFechaAtencion = estaConcluida && o.fechaAtencion ? o.fechaAtencion : '&nbsp;';
   const valHoraInicio = estaConcluida && o.horaInicio ? o.horaInicio : '&nbsp;';
   const valHoraFin = estaConcluida && o.horaFin ? o.horaFin : '&nbsp;';
@@ -2083,11 +2078,10 @@ async function imprimirOrden(id) {
       <span>Sistema de Mantenimiento</span>
       <span>OT-${o.id}</span>
     </div>`;
-
   document.getElementById('formatoImpresion').innerHTML = html;
   setTimeout(() => { window.print(); }, 100);
 }
-  
+
 // ============================================================
 // ELIMINAR ORDEN
 // ============================================================
@@ -2108,19 +2102,12 @@ async function eliminarOrden(id) {
 // CAPTURA Y CONCLUSIÓN DE ORDEN
 // ============================================================
 function abrirModalCaptura(ordenId, solicitudId) {
-  // Buscamos la solicitud madre para verificar que se pueda concluir
   const solMadre = solicitudes.find(x => x.id === solicitudId);
-  
-  if (!solMadre) {
-    alert('❌ No se encontró la solicitud vinculada.');
-    return;
-  }
-
+  if (!solMadre) { alert('❌ No se encontró la solicitud vinculada.'); return; }
   if (solMadre.estado !== 'APROBADA' && solMadre.estado !== 'EN_PROCESO') {
     alert(`⛔ No se puede concluir esta orden.\n\nLa solicitud #${solicitudId} se encuentra en estado: ${solMadre.estado}.\n\nDebes autorizar o bloquear la solicitud madre antes de capturar la orden.`);
     return;
   }
-
   document.getElementById('capturaOrdenId').value = ordenId;
   document.getElementById('capturaSolicitudId').value = solicitudId;
   document.getElementById('capturaFecha').value = new Date().toISOString().split('T')[0];
@@ -2348,7 +2335,6 @@ async function cargarCompras() {
   }
   catch (e) { document.getElementById('listaCompras').innerHTML = '<p class="text-red-500">Error al cargar compras.</p>'; }
 }
-
 async function cargarComprasSilencioso() {
   try { 
     const compras = await apiRequest('/api/compras'); 
@@ -2356,7 +2342,6 @@ async function cargarComprasSilencioso() {
     renderCompras(compras); 
   } catch (e) {}
 }
-
 function renderCompras(compras) {
   const cont = document.getElementById('listaCompras');
   const fProv = document.getElementById('filtroCompraProveedor').value.toLowerCase().trim();
@@ -2391,7 +2376,6 @@ function renderCompras(compras) {
       </div>`;
   });
 }
-
 function editarCompra(id) {
   const c = (window.comprasCache || []).find(x => x.id === id);
   if (!c) return;
@@ -2419,34 +2403,29 @@ function editarCompra(id) {
   document.getElementById('btnCancelarEdicionCompra').classList.remove('hidden');
   document.getElementById('compraProveedor').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
-
 function cancelarEdicionCompra() {
   document.getElementById('editandoCompraId').value = '';
   document.getElementById('compraSolicitadoPor').value = '';
   document.getElementById('compraObservaciones').value = '';
   document.getElementById('listaArticulosCompra').innerHTML = '';
-  
   document.getElementById('btnGuardarCompra').textContent = 'Generar Solicitud de Compra';
   document.getElementById('btnCancelarEdicionCompra').classList.add('hidden');
 }
-
 function limpiarFiltrosCompras() {
   document.getElementById('filtroCompraProveedor').value = '';
   document.getElementById('filtroCompraSolicitante').value = '';
   document.getElementById('filtroCompraFecha').value = '';
   cargarCompras();
 }
-
 async function eliminarCompra(id) {
   if (!confirm('¿Eliminar esta compra?')) return;
-  try { 
-    await apiRequest(`/api/compras/${id}`, 'DELETE'); 
-    await cargarCompras(); 
-    alert('🗑️ Eliminada'); 
-  }
+  try { await apiRequest(`/api/compras/${id}`, 'DELETE'); await cargarCompras(); alert('🗑️ Eliminada'); }
   catch (e) { alert('❌ Error: ' + e.message); }
 }
 
+// ============================================================
+// VER Y IMPRIMIR COMPRAS
+// ============================================================
 function generarHTMLCompra(c) {
   const arts = (c.articulos || []).map(a => {
     const match = a.articulo.match(/^(\d+)\s+(Lts|Pzas|Pqt|Cja)\s+de\s+(.*)$/i);
@@ -2512,7 +2491,6 @@ function generarHTMLCompra(c) {
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio: ${c.folio || c.id}</span></div>`;
 }
-
 function verCompra(id) {
   const c = (window.comprasCache || []).find(x => x.id === id);
   if (!c) { alert('⚠️ No se encontró la compra. Refresca la página.'); return; }
@@ -2520,14 +2498,13 @@ function verCompra(id) {
   document.getElementById('vistaPreviaContenido').innerHTML = generarHTMLCompra(c);
   document.getElementById('modalVistaPrevia').classList.add('activo');
 }
-
 function imprimirCompra(id) {
   const c = (window.comprasCache || []).find(x => x.id === id);
   if (!c) { alert('⚠️ No se encontró la compra. Refresca la página.'); return; }
   document.getElementById('formatoImpresion').innerHTML = generarHTMLCompra(c);
   setTimeout(() => { window.print(); }, 100);
 }
-  
+
 // ============================================================
 // SECCIONES
 // ============================================================
@@ -2627,11 +2604,11 @@ function imprimirSolicitud(id) {
 function generarHTMLSolicitud(s) {
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
   
-  // 🔍 VALIDACIÓN ESTRICTA: Solo imprime si el estado es ESTRICTAMENTE de conclusión
-  const esConcluida = (s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO');
-  
-  const firmaMantenimiento = esConcluida ? nombreTitular() : '&nbsp;';
-  const firmaAutorizo = s.autorizadoPor ? s.autorizadoPor : '&nbsp;';
+  // Validar si el servicio/evento ya está concluido
+  const estaConcluida = (s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO');
+  const firmaMantenimiento = estaConcluida ? nombreTitular() : '&nbsp;';
+  const estaAutorizada = (s.estado !== 'PENDIENTE_PROYECTOS' && s.estado !== 'RECHAZADA' && s.autorizadoPor);
+  const firmaAutorizo = estaAutorizada ? s.autorizadoPor : '&nbsp;';
 
   return `
     <div class="header-impresion">
@@ -2654,21 +2631,9 @@ function generarHTMLSolicitud(s) {
       <tr><td>Descripción</td><td class="descripcion-celda">${s.descripcion}</td></tr>
     </table>
     <div class="firmas">
-      <div class="firma-item">
-        <div class="firma-nombre">${s.solicitante}</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">Solicitante</div>
-      </div>
-      <div class="firma-item">
-        <div class="firma-nombre">${firmaAutorizo}</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">Autorizó</div>
-      </div>
-      <div class="firma-item">
-        <div class="firma-nombre">${firmaMantenimiento}</div>
-        <div class="linea"></div>
-        <div class="firma-cargo">${cargoResponsableMantenimiento()}</div>
-      </div>
+      <div class="firma-item"><div class="firma-nombre">${s.solicitante}</div><div class="linea"></div><div class="firma-cargo">Solicitante</div></div>
+      <div class="firma-item"><div class="firma-nombre">${firmaAutorizo}</div><div class="linea"></div><div class="firma-cargo">Autorizó</div></div>
+      <div class="firma-item"><div class="firma-nombre">${firmaMantenimiento}</div><div class="linea"></div><div class="firma-cargo">${cargoResponsableMantenimiento()}</div></div>
     </div>
     <div class="pie-pagina"><span>Sistema de Mantenimiento</span><span>Folio #${s.id}</span></div>`;
 }
