@@ -34,12 +34,12 @@
 
     .badge-desbloqueado { background: #a855f7; color: #fff; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .badge-pendiente-mantenimiento { background: #facc15; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-    .badge-maestra { background: #fde047; color: #713f12; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; margin-left: 6px; }
     .badge-depto { background: #e0e7ff; color: #3730a3; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-right: 4px; }
     .badge-depto-redes { background: #cffafe; color: #155e75; }
     .badge-bloqueada { background: #fecaca; color: #991b1b; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .badge-en-proceso { background: #fde68a; color: #92400e; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-
+    .badge-maestra { background: #fde047; color: #713f12; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; margin-left: 6px; white-space: nowrap; }
+    
     .observacion-item { display: flex; justify-content: space-between; gap: 8px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; margin-top: 6px; }
     .obs-autor { font-weight: 700; font-size: 12px; }
     .obs-texto { font-size: 13px; }
@@ -1230,20 +1230,19 @@ async function cargarOrdenesHijas(idSolicitud) {
   } catch (e) { return []; }
 }
 
-function renderOrdenesHijasHTML(ordenes, estadoMadre) {
+function renderOrdenesHijasHTML(ordenes, estadoMadre, puedeConcluir = false) {
   if (!ordenes || ordenes.length === 0) return '';
   const pend = ordenes.filter(o => o.estado === 'PENDIENTE').length;
   const conc = ordenes.filter(o => o.estado === 'CONCLUIDO').length;
   
   // Validamos si la solicitud madre permite concluir órdenes
-  const permiteConcluir = (estadoMadre === 'APROBADA' || estadoMadre === 'EN_PROCESO');
+  const permiteConcluir = (estadoMadre === 'APROBADA' || estadoMadre === 'EN_PROCESO') && puedeConcluir;
 
   const items = ordenes.map(o => {
     const color = o.estado === 'CONCLUIDO' ? 'text-green-700' : 'text-orange-700';
     const icono = o.estado === 'CONCLUIDO' ? '✅' : '⏳';
     
-    // Si la orden está pendiente Y la solicitud madre lo permite, mostramos el botón de imprimir y concluir
-    // Si no lo permite, solo mostramos el de imprimir (en blanco)
+    // Si la orden está pendiente Y la solicitud madre lo permite Y estamos en la vista correcta, mostramos el botón
     const btnConcluir = (o.estado === 'PENDIENTE' && permiteConcluir)
       ? `<button onclick="abrirModalCaptura(${o.id}, ${o.solicitud_id})" class="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-xs whitespace-nowrap mr-1">✅ Concluir</button>`
       : '';
@@ -1271,7 +1270,7 @@ function renderOrdenesHijasHTML(ordenes, estadoMadre) {
       <ul class="mt-2">${items}</ul>
     </details>`;
 }
-
+  
 // ============================================================
 // MIS SOLICITUDES
 // ============================================================
@@ -1327,7 +1326,7 @@ async function cargarMisSolicitudes() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, false); } catch (e) {}
     
     lista.innerHTML += `
       <div class="border rounded-lg p-4 bg-white shadow-sm ${claseExtra}">
@@ -1435,7 +1434,7 @@ async function cargarBandejaProyectos() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, false); } catch (e) {}
 
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
@@ -1530,7 +1529,7 @@ async function cargarBandejaRedes() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, false); } catch (e) {}
     
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
@@ -1626,7 +1625,7 @@ async function filtrarSolicitudesCoordinacion() {
     }
 
     let ordenesHTML = '';
-    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado); } catch (e) {}
+    try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, true); } catch (e) {}
 
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${clase} shadow-sm">
