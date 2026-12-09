@@ -362,15 +362,7 @@
         <input id="filtroSolicitante" placeholder="Solicitante / evento" class="border rounded px-3 py-2" oninput="filtrarSolicitudesCoordinacion()">
         <input type="date" id="filtroFecha" class="border rounded px-3 py-2" onchange="filtrarSolicitudesCoordinacion()">
         <select id="filtroEstado" class="border rounded px-3 py-2" onchange="filtrarSolicitudesCoordinacion()">
-          <option value="">Todos</option>
-          <option value="PENDIENTE_PROYECTOS">En evaluación</option>
-          <option value="APROBADA">Autorizada</option>
-          <option value="EN_PROCESO">En proceso (órdenes activas)</option>
-          <option value="DESBLOQUEADA">Desbloqueada</option>
-          <option value="CONCLUIDO">Concluida</option>
-          <option value="CONCLUIDO_DIRECTO">Concluida Directo</option>
-          <option value="EVENTO_CONCLUIDO">Evento Concluido</option>
-          <option value="RECHAZADA">Rechazada</option>
+         <!-- Las opciones se cargan desde JavaScript -->
         </select>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="toggleConcluidasCoordinacion" onchange="filtrarSolicitudesCoordinacion()"> Mostrar concluidas</label>
         <button onclick="limpiarFiltros()" class="bg-gray-200 rounded px-3 py-2 text-sm">Limpiar</button>
@@ -1191,18 +1183,60 @@ function cambiarTabMis(tipo) {
   tabMisActiva = tipo;
   document.getElementById('tabMisServicios').className = tipo === 'servicio' ? 'px-4 py-2 font-semibold text-colegio-azul border-b-2 border-colegio-azul' : 'px-4 py-2 font-semibold text-gray-500';
   document.getElementById('tabMisEventos').className = tipo === 'evento' ? 'px-4 py-2 font-semibold text-colegio-azul border-b-2 border-colegio-azul' : 'px-4 py-2 font-semibold text-gray-500';
+  
+  const select = document.getElementById('filtroMisEstado');
+  select.innerHTML = '<option value="">Todos los estados</option>';
+  if (tipo === 'servicio') {
+    select.innerHTML += `<option value="PENDIENTE_PROYECTOS">En evaluación</option><option value="APROBADA">Autorizada</option><option value="EN_PROCESO">En proceso</option><option value="DESBLOQUEADA">Desbloqueada</option><option value="CONCLUIDO">Concluida</option><option value="CONCLUIDO_DIRECTO">Concluida Directo</option><option value="RECHAZADA">Rechazada</option>`;
+  } else {
+    select.innerHTML += `<option value="PENDIENTE_PROYECTOS">En evaluación</option><option value="APROBADA">Autorizada</option><option value="DESBLOQUEADA">Desbloqueada</option><option value="EVENTO_CONCLUIDO">Evento Concluido</option><option value="RECHAZADA">Rechazada</option>`;
+  }
   cargarMisSolicitudes();
 }
+
 function cambiarTabProy(tipo) {
   tabProyActiva = tipo;
   document.getElementById('tabProyServicios').className = tipo === 'servicio' ? 'px-4 py-2 font-semibold text-colegio-naranja border-b-2 border-colegio-naranja' : 'px-4 py-2 font-semibold text-gray-500';
   document.getElementById('tabProyEventos').className = tipo === 'evento' ? 'px-4 py-2 font-semibold text-colegio-naranja border-b-2 border-colegio-naranja' : 'px-4 py-2 font-semibold text-gray-500';
+  
+  const select = document.getElementById('filtroProyEstado');
+  select.innerHTML = '<option value="">Todos</option>';
+  if (tipo === 'servicio') {
+    select.innerHTML += `<option value="PENDIENTE_PROYECTOS">En evaluación</option><option value="APROBADA">Autorizada</option><option value="EN_PROCESO">En proceso</option><option value="DESBLOQUEADA">Desbloqueada</option><option value="CONCLUIDO">Concluida</option><option value="CONCLUIDO_DIRECTO">Concluida Directo</option><option value="RECHAZADA">Rechazada</option>`;
+  } else {
+    select.innerHTML += `<option value="PENDIENTE_PROYECTOS">En evaluación</option><option value="APROBADA">Autorizada</option><option value="DESBLOQUEADA">Desbloqueada</option><option value="EVENTO_CONCLUIDO">Evento Concluido</option><option value="RECHAZADA">Rechazada</option>`;
+  }
   cargarBandejaProyectos();
 }
 function cambiarTabCoord(tipo) {
   tabCoordActiva = tipo;
   document.getElementById('tabCoordServicios').className = tipo === 'servicio' ? 'px-4 py-2 font-semibold text-colegio-azul border-b-2 border-colegio-azul' : 'px-4 py-2 font-semibold text-gray-500';
   document.getElementById('tabCoordEventos').className = tipo === 'evento' ? 'px-4 py-2 font-semibold text-colegio-azul border-b-2 border-colegio-azul' : 'px-4 py-2 font-semibold text-gray-500';
+  
+  // NUEVO: Actualizar las opciones del select según la pestaña
+  const select = document.getElementById('filtroEstado');
+  select.innerHTML = '<option value="">Todos</option>';
+  
+  if (tipo === 'servicio') {
+    select.innerHTML += `
+      <option value="PENDIENTE_PROYECTOS">En evaluación</option>
+      <option value="APROBADA">Autorizada</option>
+      <option value="EN_PROCESO">En proceso (órdenes activas)</option>
+      <option value="DESBLOQUEADA">Desbloqueada</option>
+      <option value="CONCLUIDO">Concluida (Por Orden)</option>
+      <option value="CONCLUIDO_DIRECTO">Concluida (Directo)</option>
+      <option value="RECHAZADA">Rechazada</option>
+    `;
+  } else {
+    select.innerHTML += `
+      <option value="PENDIENTE_PROYECTOS">En evaluación</option>
+      <option value="APROBADA">Autorizada</option>
+      <option value="DESBLOQUEADA">Desbloqueada</option>
+      <option value="EVENTO_CONCLUIDO">Evento Concluido</option>
+      <option value="RECHAZADA">Rechazada</option>
+    `;
+  }
+  
   filtrarSolicitudesCoordinacion();
 }
 function cambiarTabRedes(tipo) {
