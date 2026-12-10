@@ -1729,14 +1729,26 @@ async function filtrarSolicitudesCoordinacion() {
     let btnEliminar = (puedeModificar && esAdmin) ? `<button onclick="eliminarSolicitud(${s.id})" class="btn-eliminar">🗑️ Eliminar</button>` : '';
     let btnObservacion = (puedeModificar && esAdmin) ? `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>` : '';
     let btnModificar = (puedeModificar && esAdmin) ? `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded text-sm">✏️ Modificar</button>` : '';
-    let btnWhatsApp = (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) ? `<button onclick="enviarWhatsApp(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>` : '';
+    let btnWhatsApp = ((numeroWhatsAppDestino || numeroWhatsAppRedes) && (s.estado === 'APROBADA' || esConcluida(s.estado))) ? `<button onclick="enviarWhatsAppInteligente(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>` : '';
     let btnGenerarOrden = (s.estado === 'APROBADA' && s.tipo === 'servicio' && esAdmin)
       ? `<button onclick="abrirModalOrden(${s.id})" class="bg-purple-600 text-white px-3 py-1 rounded text-sm">📋 Generar Orden</button>` : '';
 
     let obsHTML = '';
     if (s.observaciones && s.observaciones.length > 0) {
       obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
-      s.observaciones.forEach((obs) => { obsHTML += `<div class="observacion-item"><div><div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div><div class="obs-texto">${obs.texto}</div></div></div>`; });
+      s.observaciones.forEach((obs, index) => { 
+        obsHTML += `
+          <div class="observacion-item flex justify-between items-center">
+            <div>
+              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
+              <div class="obs-texto">${obs.texto}</div>
+            </div>
+            <div class="flex gap-1">
+              <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
+              <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
+            </div>
+          </div>`; 
+      });
       obsHTML += `</div>`;
     }
 
@@ -1885,9 +1897,15 @@ async function agregarObservacion(id) {
 // ============================================================
 // WHATSAPP
 // ============================================================
-function enviarWhatsApp(id) {
+function enviarWhatsAppInteligente(id) {
   const s = solicitudes.find(x => x.id === id);
-  if (!numeroWhatsAppDestino) { alert('⚠️ Sin número WhatsApp'); return; }
+  if (!s) return;
+  
+  const incluyeMant = tieneDepto(s, 'mantenimiento') && numeroWhatsAppDestino;
+  const incluyeRedes = tieneDepto(s, 'redes') && numeroWhatsAppRedes;
+  
+  if (!incluyeMant && !incluyeRedes) { alert('⚠️ No hay números de WhatsApp configurados para esta solicitud.'); return; }
+
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
   let mensaje = `*SOLICITUD DE ${s.tipo === 'servicio' ? 'MANTENIMIENTO' : 'EVENTO'}*\n`;
   mensaje += `Folio: #${s.id}\nDepartamento(s): ${deptos}\n`;
@@ -1901,28 +1919,21 @@ function enviarWhatsApp(id) {
     mensaje += `\n*Observaciones:*\n`;
     s.observaciones.forEach(obs => { mensaje += `- ${obs.autor} (${obs.rol}): ${obs.texto}\n`; });
   }
-  window.open('https://wa.me/' + numeroWhatsAppDestino + '?text=' + encodeURIComponent(mensaje), '_blank');
-}
 
-function enviarWhatsAppRedes(id) {
-  const s = solicitudes.find(x => x.id === id);
-  if (!numeroWhatsAppRedes) { alert('⚠️ Sin número WhatsApp Redes configurado'); return; }
-  const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
-  let mensaje = `*SOLICITUD DE ${s.tipo === 'servicio' ? 'MANTENIMIENTO' : 'EVENTO'}*\n`;
-  mensaje += `Folio: #${s.id}\nDepartamento(s): ${deptos}\n`;
-  if (s.tipo === 'evento') mensaje += `Evento: ${s.nombreEvento || 'N/A'}\n`;
-  mensaje += `Solicitante: ${s.solicitante}\nSección: ${s.area}\nFecha: ${s.fechaSolicitud}\nDescripción: ${s.descripcion}\n`;
-  if (s.tipo === 'evento') { mensaje += `Fecha evento: ${s.fechaEvento || 'N/A'}\nLugar: ${s.lugarEvento || 'N/A'}\n`; }
-  mensaje += `\n*Estado: ${s.estado}*\n`;
-  if (s.autorizadoPor) mensaje += `Autorizado por: ${s.autorizadoPor}\n`;
-  if (s.concluidoPor) mensaje += `Concluido por: ${s.concluidoPor}\n`;
-  if (s.observaciones && s.observaciones.length > 0) {
-    mensaje += `\n*Observaciones:*\n`;
-    s.observaciones.forEach(obs => { mensaje += `- ${obs.autor} (${obs.rol}): ${obs.texto}\n`; });
+  const msgFinal = encodeURIComponent(mensaje);
+
+  if (incluyeMant && incluyeRedes) {
+    if (confirm('📱 Esta solicitud es de Mantenimiento y Redes.\n\n¿Deseas enviar el WhatsApp a AMBOS departamentos?')) {
+      window.open('https://wa.me/' + numeroWhatsAppDestino + '?text=' + msgFinal, '_blank');
+      setTimeout(() => { window.open('https://wa.me/' + numeroWhatsAppRedes + '?text=' + msgFinal, '_blank'); }, 800);
+    }
+  } else if (incluyeMant) {
+    window.open('https://wa.me/' + numeroWhatsAppDestino + '?text=' + msgFinal, '_blank');
+  } else if (incluyeRedes) {
+    window.open('https://wa.me/' + numeroWhatsAppRedes + '?text=' + msgFinal, '_blank');
   }
-  window.open('https://wa.me/' + numeroWhatsAppRedes + '?text=' + encodeURIComponent(mensaje), '_blank');
 }
-
+  
 // ============================================================
 // USUARIOS
 // ============================================================
@@ -2956,11 +2967,19 @@ function imprimirSolicitud(id) {
 function generarHTMLSolicitud(s) {
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
   
-  // Validar si el servicio/evento ya está concluido
   const estaConcluida = (s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO');
   const firmaMantenimiento = estaConcluida ? nombreTitular() : '&nbsp;';
   const estaAutorizada = (s.estado !== 'PENDIENTE_PROYECTOS' && s.estado !== 'RECHAZADA' && s.autorizadoPor);
   const firmaAutorizo = estaAutorizada ? s.autorizadoPor : '&nbsp;';
+
+  // 🛡️ ESTE ES EL BLOQUE QUE DEBE ESTAR (Impresión de observaciones)
+  let obsPrint = '';
+  if (s.observaciones && s.observaciones.length > 0) {
+    obsPrint = `
+      <tr><td>Observaciones</td><td class="descripcion-celda" style="background: #fffbeb;">
+        ${s.observaciones.map(o => `<b>${o.autor} (${o.rol}):</b> ${o.texto}`).join('<br><br>')}
+      </td></tr>`;
+  }
 
   return `
     <div class="header-impresion">
@@ -2981,6 +3000,9 @@ function generarHTMLSolicitud(s) {
         <tr><td>Lugar</td><td>${s.lugarEvento || '—'}</td></tr>` : ''}
       <tr><td>Estado</td><td>${s.estado}</td></tr>
       <tr><td>Descripción</td><td class="descripcion-celda">${s.descripcion}</td></tr>
+      
+      ${obsPrint} <!-- 🛡️ AQUÍ SE IMPRIMEN LAS OBSERVACIONES -->
+
     </table>
     <div class="firmas">
       <div class="firma-item"><div class="firma-nombre">${s.solicitante}</div><div class="linea"></div><div class="firma-cargo">Solicitante</div></div>
