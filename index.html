@@ -629,8 +629,10 @@
         <label class="font-semibold text-sm">Motivo / Evento</label>
         <input id="aulaMotivo" class="w-full border rounded px-3 py-2" placeholder="Ej. Ensayo del coro">
       </div>
-      <button onclick="guardarReservaAula()" class="bg-teal-600 text-white px-6 py-2 rounded font-bold hover:bg-teal-700">Reservar Espacio</button>
-      <span id="aulaMensaje" class="ml-3 font-semibold text-sm hidden"></span>
+      <div class="flex gap-2 mt-3">
+        <button id="btnGuardarAula" onclick="guardarReservaAula()" class="bg-teal-600 text-white px-6 py-2 rounded font-bold hover:bg-teal-700">Reservar Espacio</button>
+        <button id="btnCancelarAula" onclick="cancelarEdicionAula()" class="bg-gray-300 text-gray-800 px-4 py-2 rounded hidden">Cancelar Edición</button>
+      </div>
     </div>
 
     <!-- Calendario Visual Mensual -->
@@ -3139,33 +3141,87 @@ function cerrarModalDetalleReserva() {
 function prepararEdicionReserva() {
   if (!reservaSeleccionada) return;
   
+  // Llenar los datos
   document.getElementById('aulaFecha').value = reservaSeleccionada.fecha;
   document.getElementById('aulaHoraInicio').value = reservaSeleccionada.hora_inicio.substring(0,5);
   document.getElementById('aulaHoraFin').value = reservaSeleccionada.hora_fin.substring(0,5);
   document.getElementById('aulaArea').value = reservaSeleccionada.area;
   document.getElementById('aulaMotivo').value = reservaSeleccionada.motivo;
-  document.getElementById('aulaMotivo').dataset.editId = reservaSeleccionada.id; // Guardamos el ID en el input
+  
+  // Guardamos el ID en un atributo oculto para saber que estamos editando
+  document.getElementById('aulaMotivo').dataset.editId = reservaSeleccionada.id; 
 
-  const btn = document.querySelector('#panelAula button[onclick="guardarReservaAula()"]');
+  // Cambiar el botón de guardar
+  const btn = document.getElementById('btnGuardarAula');
   btn.textContent = '💾 Guardar Cambios';
   btn.className = 'bg-colegio-naranja text-white px-6 py-2 rounded font-bold hover:bg-orange-700';
+  
+  // Mostrar botón de cancelar
+  document.getElementById('btnCancelarAula').classList.remove('hidden');
 
-  cerrarModalDetalleReserva();
+  // Cerrar el modal y hacer scroll hacia arriba para ver el formulario
+  document.getElementById('modalDetalleReserva').classList.add('hidden');
+  document.getElementById('modalDetalleReserva').classList.remove('flex');
   document.getElementById('aulaFecha').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-async function eliminarReservaAula() {
-  if (!reservaSeleccionada) return;
-  if (!confirm('⚠️ ¿Cancelar esta reserva? Se liberará el horario.')) return;
+function cancelarEdicionAula() {
+  // Limpiar el formulario
+  document.getElementById('aulaFecha').value = '';
+  document.getElementById('aulaHoraInicio').value = '';
+  document.getElementById('aulaHoraFin').value = '';
+  document.getElementById('aulaArea').value = '';
+  document.getElementById('aulaMotivo').value = '';
+  document.getElementById('aulaMotivo').dataset.editId = ''; 
   
-  try {
-    await apiRequest(`/api/reservas/${reservaSeleccionada.id}`, 'DELETE');
-    cerrarModalDetalleReserva();
-    await cargarReservasAula();
-    alert('🗑️ Reserva cancelada');
-  } catch (e) { alert('❌ Error: ' + e.message); }
+  // Regresar el botón a la normalidad
+  const btn = document.getElementById('btnGuardarAula');
+  btn.textContent = 'Reservar Espacio';
+  btn.className = 'bg-teal-600 text-white px-6 py-2 rounded font-bold hover:bg-teal-700';
+  
+  // Ocultar el botón de cancelar
+  document.getElementById('btnCancelarAula').classList.add('hidden');
+  document.getElementById('aulaMensaje').classList.add('hidden');
 }
 
+async function guardarReservaAula() {
+  const editId = document.getElementById('aulaMotivo').dataset.editId;
+  const fecha = document.getElementById('aulaFecha').value;
+  const hora_inicio = document.getElementById('aulaHoraInicio').value;
+  const hora_fin = document.getElementById('aulaHoraFin').value;
+  const area = document.getElementById('aulaArea').value.trim();
+  const motivo = document.getElementById('aulaMotivo').value.trim();
+  
+  let solicitante = usuarioActivo.nombre;
+  if (editId) {
+    const original = reservasAulaCache.find(x => x.id === parseInt(editId));
+    if (original) solicitante = original.solicitante;
+  }
+
+  if (!fecha || !hora_inicio || !hora_fin || !motivo || !area) {
+    alert('⚠️ Completa todos los campos para la reserva.'); return;
+  }
+  if (hora_inicio >= hora_fin) {
+    alert('⚠️ La hora de fin debe ser mayor a la hora de inicio.'); return;
+  }
+
+  const payload = { fecha, hora_inicio, hora_fin, area, motivo, solicitante, creador_id: usuarioActivo.id };
+
+  try {
+    if (editId) {
+      await apiRequest(`/api/reservas/${editId}`, 'PUT', payload);
+      alert('✅ Reserva modificada con éxito.');
+    } else {
+      const res = await apiRequest('/api/reservas', 'POST', payload);
+      if (!res.success) { alert('❌ ' + res.error); return; }
+      alert('✅ Aula reservada con éxito.');
+    }
+    
+    cancelarEdicionAula(); // Limpia el form y regresa los botones
+    await cargarReservasAula(); // Recarga el calendario
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+  
 // -- GUARDAR (NUEVA O EDITADA) --
 async function guardarReservaAula() {
   const editId = document.getElementById('aulaMotivo').dataset.editId;
