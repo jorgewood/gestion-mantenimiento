@@ -601,7 +601,7 @@
     <div id="listaProveedores" class="space-y-2"></div>
   </section>
   
-  <section id="panelAula" class="hidden">
+    <section id="panelAula" class="hidden">
     <h2 class="text-xl font-bold mb-3 text-teal-700">🏫 Aula Santa Teresa - Reservas</h2>
     
     <!-- Formulario de Reserva -->
@@ -654,6 +654,27 @@
     </div>
   </section>
 </main>
+
+<!-- ⬇️ AQUÍ VA EL MODAL DE LA RESERVA (Fuera del main) -->
+<div id="modalDetalleReserva" class="hidden fixed inset-0 bg-black/50 items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-xl p-5 w-full max-w-md shadow-2xl">
+    <h3 class="font-bold text-lg text-teal-700 mb-3 border-b pb-2">🔍 Detalles de la Reserva</h3>
+    
+    <div class="space-y-2 text-sm mb-4">
+      <p><b>Fecha:</b> <span id="rvFecha"></span></p>
+      <p><b>Horario:</b> <span id="rvHorario"></span></p>
+      <p><b>Área:</b> <span id="rvArea"></span></p>
+      <p><b>Motivo:</b> <span id="rvMotivo"></span></p>
+      <p><b>Solicitado por:</b> <span id="rvSolicitante"></span></p>
+    </div>
+
+    <div class="flex gap-2 justify-end mt-4">
+      <button id="btnEditarReserva" onclick="prepararEdicionReserva()" class="bg-colegio-naranja text-white px-4 py-2 rounded text-sm hidden">✏️ Modificar</button>
+      <button id="btnEliminarReserva" onclick="eliminarReservaAula()" class="bg-red-600 text-white px-4 py-2 rounded text-sm hidden">🗑️ Cancelar</button>
+      <button onclick="cerrarModalDetalleReserva()" class="bg-gray-200 text-gray-800 px-4 py-2 rounded text-sm">Cerrar</button>
+    </div>
+  </div>
+</div>
 
 <!-- ⬇️ MODAL MULTI-EMPLEADO (reemplaza al anterior) -->
 <div id="modalGenerarOrden" class="hidden fixed inset-0 bg-black/50 items-center justify-center z-50 p-4">
@@ -3006,15 +3027,15 @@ function recargarVistaActual() {
     }
   }
 }
-// ============================================================
-// AULA SANTA TERESA
+  // ============================================================
+// AULA SANTA TERESA (CON PERMISOS Y MODAL)
 // ============================================================
 let reservasAulaCache = [];
-let fechaCalendarioAula = new Date(); // Variable global para saber en qué mes estamos parados
+let fechaCalendarioAula = new Date(); 
+let reservaSeleccionada = null; // Variable para guardar el evento que estamos viendo
 
 async function cargarReservasAula() {
   try {
-    // Al entrar, nos posicionamos en el mes actual
     fechaCalendarioAula = new Date(); 
     reservasAulaCache = await apiRequest('/api/reservas');
     renderCalendarioAula();
@@ -3033,40 +3054,32 @@ function renderCalendarioAula() {
   
   const year = fechaCalendarioAula.getFullYear();
   const mes = fechaCalendarioAula.getMonth();
-  
   const nombresMeses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   tituloMes.textContent = `${nombresMeses[mes]} ${year}`;
   
-  // El primer día del mes (0=Domingo, 1=Lunes...)
   const primerDia = new Date(year, mes, 1).getDay();
-  // Cuántos días tiene el mes
   const diasEnMes = new Date(year, mes + 1, 0).getDate();
   
-  // Crear celdas vacías para los días antes del 1ro de mes
   for (let i = 0; i < primerDia; i++) {
     cont.innerHTML += `<div class="bg-gray-50 rounded p-2 opacity-50 min-h-[100px]"></div>`;
   }
   
-  // Dibujar cada día del mes
   for (let dia = 1; dia <= diasEnMes; dia++) {
     const fechaStr = `${year}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
     const reservasDia = reservasAulaCache.filter(r => r.fecha === fechaStr);
+    const esHoy = (new Date().getDate() === dia && new Date().getMonth() === mes && new Date().getFullYear() === year);
     
-    // ¿Es hoy?
-    const hoy = new Date();
-    const esHoy = (hoy.getDate() === dia && hoy.getMonth() === mes && hoy.getFullYear() === year);
-    
-    // Generar las etiquetas de las reservas de este día
+    // AHORA AL HACER CLIC SE ABRE EL MODAL, NO SE ELIMINA
     let reservasHTML = reservasDia.map(r => `
-      <div class="bg-teal-100 border border-teal-300 rounded p-1 mb-1 text-[10px] leading-tight overflow-hidden cursor-pointer hover:bg-teal-200" onclick="eliminarReservaAula(${r.id})" title="Clic para cancelar reserva">
+      <div onclick="verDetalleReserva(${r.id})" class="bg-teal-100 border border-teal-300 rounded p-1 mb-1 text-[10px] leading-tight cursor-pointer hover:bg-teal-200 hover:shadow-md transition-all" title="Clic para ver detalles">
         <div class="font-bold text-teal-900">${r.hora_inicio.substring(0,5)}-${r.hora_fin.substring(0,5)}</div>
         <div class="text-teal-800 font-semibold truncate">${r.motivo}</div>
-        <div class="text-teal-600 truncate">${r.area}</div>
+        <div class="text-teal-600 truncate">${r.solicitante}</div>
       </div>
     `).join('');
 
     cont.innerHTML += `
-      <div class="border ${esHoy ? 'border-teal-500 bg-teal-50' : 'border-gray-200 bg-white'} rounded p-1 min-h-[100px] flex flex-col transition hover:shadow-md">
+      <div class="border ${esHoy ? 'border-teal-500 bg-teal-50' : 'border-gray-200 bg-white'} rounded p-1 min-h-[100px] flex flex-col transition">
         <div class="text-right font-bold ${esHoy ? 'text-teal-600' : 'text-gray-500'} text-xs mb-1">${dia}</div>
         <div class="flex-1 overflow-y-auto max-h-[80px] custom-scrollbar">
           ${reservasHTML || '<div class="text-center text-gray-300 text-[10px] mt-2">-</div>'}
@@ -3076,31 +3089,98 @@ function renderCalendarioAula() {
   }
 }
 
-function actualizarHorariosDisponibles() {
-  const fecha = document.getElementById('aulaFecha').value;
-  if (!fecha) return;
-  
-  const reservasDelDia = reservasAulaCache.filter(r => r.fecha === fecha);
-  const mensaje = document.getElementById('aulaMensaje');
-  
-  if (reservasDelDia.length > 0) {
-    const horasOcupadas = reservasDelDia.map(r => `${r.hora_inicio.substring(0,5)} - ${r.hora_fin.substring(0,5)}`).join(', ');
-    mensaje.innerHTML = `🔴 Ocupado: ${horasOcupadas}`;
-    mensaje.className = 'ml-3 font-semibold text-sm text-red-600';
+// -- LÓGICA DEL MODAL --
+function verDetalleReserva(id) {
+  const r = reservasAulaCache.find(x => x.id === id);
+  if (!r) return;
+  reservaSeleccionada = r;
+
+  document.getElementById('rvFecha').textContent = r.fecha;
+  document.getElementById('rvHorario').textContent = `${r.hora_inicio.substring(0,5)} a ${r.hora_fin.substring(0,5)}`;
+  document.getElementById('rvArea').textContent = r.area;
+  document.getElementById('rvMotivo').textContent = r.motivo;
+  document.getElementById('rvSolicitante').textContent = r.solicitante;
+
+  // Validar permisos: Eres dueño de la reserva O eres admin
+  const p = usuarioActivo.permisos || [];
+  const esAdmin = p.includes('mantenimiento') || p.includes('proyectos') || usuarioActivo.esMaestra;
+  const esDueño = r.creador_id === usuarioActivo.id;
+
+  const btnEditar = document.getElementById('btnEditarReserva');
+  const btnEliminar = document.getElementById('btnEliminarReserva');
+
+  if (esAdmin || esDueño) {
+    btnEditar.classList.remove('hidden');
+    btnEliminar.classList.remove('hidden');
   } else {
-    mensaje.innerHTML = '🟢 Todo el día disponible (7:00 am - 11:59 pm)';
-    mensaje.className = 'ml-3 font-semibold text-sm text-green-600';
+    btnEditar.classList.add('hidden');
+    btnEliminar.classList.add('hidden');
   }
-  mensaje.classList.remove('hidden');
+
+  document.getElementById('modalDetalleReserva').classList.remove('hidden');
+  document.getElementById('modalDetalleReserva').classList.add('flex');
 }
 
+function cerrarModalDetalleReserva() {
+  document.getElementById('modalDetalleReserva').classList.add('hidden');
+  document.getElementById('modalDetalleReserva').classList.remove('flex');
+  reservaSeleccionada = null;
+  // Limpiar el formulario por si estaba en modo edición
+  document.getElementById('aulaFecha').value = '';
+  document.getElementById('aulaHoraInicio').value = '';
+  document.getElementById('aulaHoraFin').value = '';
+  document.getElementById('aulaArea').value = '';
+  document.getElementById('aulaMotivo').value = '';
+  document.getElementById('aulaMotivo').dataset.editId = ''; 
+  document.querySelector('#panelAula button[onclick="guardarReservaAula()"]').textContent = 'Reservar Espacio';
+  document.querySelector('#panelAula button[onclick="guardarReservaAula()"]').className = 'bg-teal-600 text-white px-6 py-2 rounded font-bold hover:bg-teal-700';
+}
+
+function prepararEdicionReserva() {
+  if (!reservaSeleccionada) return;
+  
+  document.getElementById('aulaFecha').value = reservaSeleccionada.fecha;
+  document.getElementById('aulaHoraInicio').value = reservaSeleccionada.hora_inicio.substring(0,5);
+  document.getElementById('aulaHoraFin').value = reservaSeleccionada.hora_fin.substring(0,5);
+  document.getElementById('aulaArea').value = reservaSeleccionada.area;
+  document.getElementById('aulaMotivo').value = reservaSeleccionada.motivo;
+  document.getElementById('aulaMotivo').dataset.editId = reservaSeleccionada.id; // Guardamos el ID en el input
+
+  const btn = document.querySelector('#panelAula button[onclick="guardarReservaAula()"]');
+  btn.textContent = '💾 Guardar Cambios';
+  btn.className = 'bg-colegio-naranja text-white px-6 py-2 rounded font-bold hover:bg-orange-700';
+
+  cerrarModalDetalleReserva();
+  document.getElementById('aulaFecha').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function eliminarReservaAula() {
+  if (!reservaSeleccionada) return;
+  if (!confirm('⚠️ ¿Cancelar esta reserva? Se liberará el horario.')) return;
+  
+  try {
+    await apiRequest(`/api/reservas/${reservaSeleccionada.id}`, 'DELETE');
+    cerrarModalDetalleReserva();
+    await cargarReservasAula();
+    alert('🗑️ Reserva cancelada');
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
+// -- GUARDAR (NUEVA O EDITADA) --
 async function guardarReservaAula() {
+  const editId = document.getElementById('aulaMotivo').dataset.editId;
   const fecha = document.getElementById('aulaFecha').value;
   const hora_inicio = document.getElementById('aulaHoraInicio').value;
   const hora_fin = document.getElementById('aulaHoraFin').value;
   const area = document.getElementById('aulaArea').value.trim();
   const motivo = document.getElementById('aulaMotivo').value.trim();
-  const solicitante = usuarioActivo.nombre;
+  
+  // Solo pedimos el nombre si es nueva, si es edición mantenemos el dueño original
+  let solicitante = usuarioActivo.nombre;
+  if (editId) {
+    const original = reservasAulaCache.find(x => x.id === parseInt(editId));
+    if (original) solicitante = original.solicitante;
+  }
 
   if (!fecha || !hora_inicio || !hora_fin || !motivo || !area) {
     alert('⚠️ Completa todos los campos para la reserva.'); return;
@@ -3109,18 +3189,21 @@ async function guardarReservaAula() {
     alert('⚠️ La hora de fin debe ser mayor a la hora de inicio.'); return;
   }
 
+  const payload = { fecha, hora_inicio, hora_fin, area, motivo, solicitante, creador_id: usuarioActivo.id };
+
   try {
-    const res = await apiRequest('/api/reservas', 'POST', { fecha, hora_inicio, hora_fin, area, motivo, solicitante });
-    if (res.success) {
-      alert('✅ Aula reservada con éxito.');
-      document.getElementById('aulaMotivo').value = '';
-      document.getElementById('aulaHoraInicio').value = '';
-      document.getElementById('aulaHoraFin').value = '';
-      document.getElementById('aulaMensaje').classList.add('hidden');
-      await cargarReservasAula();
+    if (editId) {
+      await apiRequest(`/api/reservas/${editId}`, 'PUT', payload);
+      alert('✅ Reserva modificada con éxito.');
     } else {
-      alert('❌ ' + res.error);
+      const res = await apiRequest('/api/reservas', 'POST', payload);
+      if (!res.success) { alert('❌ ' + res.error); return; }
+      alert('✅ Aula reservada con éxito.');
     }
+    
+    // Limpiamos el form y recargamos
+    cerrarModalDetalleReserva();
+    await cargarReservasAula();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
 
