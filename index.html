@@ -163,6 +163,9 @@
       box-shadow: 0 4px 12px rgba(0,0,0,0.15);
       z-index: 10;
     }
+   .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+   .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+   .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
 </style>
 </head>
 
@@ -195,6 +198,7 @@
   <button id="navSolicitudes" onclick="mostrarSeccion('misSolicitudes')" class="bg-gray-100 px-3 py-2 rounded text-sm">📋 Mis Solicitudes</button>
   <button id="btnProyectos" onclick="mostrarSeccion('bandejaProyectos')" class="bg-orange-100 px-3 py-2 rounded text-sm">📁 Proyectos Generales</button>
   <button id="btnRedes" onclick="mostrarSeccion('bandejaRedes')" class="bg-cyan-100 px-3 py-2 rounded text-sm">🌐 Redes</button>
+  <button id="btnAula" onclick="mostrarSeccion('panelAula')" class="bg-teal-100 text-teal-800 px-3 py-2 rounded text-sm">🏫 Aula Santa Teresa</button>
 
   <div class="relative">
     <button id="navMantenimiento" onclick="toggleMenu('subMenuMantenimiento')" class="bg-gray-100 px-3 py-2 rounded text-sm">⚙️ Mantenimiento ▼</button>
@@ -595,6 +599,59 @@
       <button onclick="guardarProveedor()" class="bg-colegio-azul text-white px-4 py-2 rounded">Agregar</button>
     </div>
     <div id="listaProveedores" class="space-y-2"></div>
+  </section>
+  
+  <section id="panelAula" class="hidden">
+    <h2 class="text-xl font-bold mb-3 text-teal-700">🏫 Aula Santa Teresa - Reservas</h2>
+    
+    <!-- Formulario de Reserva -->
+    <div class="bg-white rounded shadow p-4 mb-4">
+      <h3 class="font-bold mb-3 text-gray-700">📅 Apartar Horario</h3>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+        <div>
+          <label class="font-semibold text-sm">Fecha</label>
+          <input type="date" id="aulaFecha" class="w-full border rounded px-3 py-2" onchange="actualizarHorariosDisponibles()">
+        </div>
+        <div>
+          <label class="font-semibold text-sm">Hora de Inicio</label>
+          <input type="time" id="aulaHoraInicio" min="07:00" max="23:59" class="w-full border rounded px-3 py-2">
+        </div>
+        <div>
+          <label class="font-semibold text-sm">Hora de Fin</label>
+          <input type="time" id="aulaHoraFin" min="07:00" max="23:59" class="w-full border rounded px-3 py-2">
+        </div>
+        <div>
+          <label class="font-semibold text-sm">Área / Sección</label>
+          <input id="aulaArea" class="w-full border rounded px-3 py-2" placeholder="Ej. Primaria">
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="font-semibold text-sm">Motivo / Evento</label>
+        <input id="aulaMotivo" class="w-full border rounded px-3 py-2" placeholder="Ej. Ensayo del coro">
+      </div>
+      <button onclick="guardarReservaAula()" class="bg-teal-600 text-white px-6 py-2 rounded font-bold hover:bg-teal-700">Reservar Espacio</button>
+      <span id="aulaMensaje" class="ml-3 font-semibold text-sm hidden"></span>
+    </div>
+
+    <!-- Calendario Visual Mensual -->
+    <div class="bg-white rounded shadow p-4">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="font-bold text-lg text-gray-700">📅 Calendario de Reservas</h3>
+        <div class="flex gap-2 items-center">
+          <button onclick="cambiarMesAula(-1)" class="bg-gray-200 hover:bg-gray-300 px-3 py-1 rounded text-sm font-bold">&laquo; Mes Anterior</button>
+          <span id="mesActualAula" class="font-bold text-teal-700 min-w-[120px] text-center"></span>
+          <button onclick="cambiarMesAula(1)" class="bg-gray-200 hover:bg-gray-300 px-3 py-1 rounded text-sm font-bold">Mes Siguiente &raquo;</button>
+        </div>
+      </div>
+      
+      <!-- Nombres de los días de la semana -->
+      <div class="grid grid-cols-7 gap-1 mb-2 text-center font-bold text-gray-500 text-sm">
+        <div>Dom</div><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div>
+      </div>
+      
+      <!-- Aquí se dibujan los días -->
+      <div id="calendarioAula" class="grid grid-cols-7 gap-1"></div>
+    </div>
   </section>
 </main>
 
@@ -1026,6 +1083,7 @@ function mostrarSeccion(id, subpanel = 'solicitudes') {
   else if (id === 'panelOrdenes') cargarOrdenes();
   else if (id === 'panelIncidencias') cargarIncidencias();
   else if (id === 'panelCompras') { cargarCompras(); cargarProveedores(); }
+  else if (id === 'panelAula') cargarReservasAula();
   else if (id === 'panelSecciones') cargarListaSecciones();
   else if (id === 'panelProveedores') cargarListaProveedores();
 }
@@ -2948,6 +3006,133 @@ function recargarVistaActual() {
     }
   }
 }
+// ============================================================
+// AULA SANTA TERESA
+// ============================================================
+let reservasAulaCache = [];
+let fechaCalendarioAula = new Date(); // Variable global para saber en qué mes estamos parados
+
+async function cargarReservasAula() {
+  try {
+    // Al entrar, nos posicionamos en el mes actual
+    fechaCalendarioAula = new Date(); 
+    reservasAulaCache = await apiRequest('/api/reservas');
+    renderCalendarioAula();
+  } catch (e) { console.error('Error al cargar reservas', e); }
+}
+
+function cambiarMesAula(delta) {
+  fechaCalendarioAula.setMonth(fechaCalendarioAula.getMonth() + delta);
+  renderCalendarioAula();
+}
+
+function renderCalendarioAula() {
+  const cont = document.getElementById('calendarioAula');
+  const tituloMes = document.getElementById('mesActualAula');
+  cont.innerHTML = '';
+  
+  const year = fechaCalendarioAula.getFullYear();
+  const mes = fechaCalendarioAula.getMonth();
+  
+  const nombresMeses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  tituloMes.textContent = `${nombresMeses[mes]} ${year}`;
+  
+  // El primer día del mes (0=Domingo, 1=Lunes...)
+  const primerDia = new Date(year, mes, 1).getDay();
+  // Cuántos días tiene el mes
+  const diasEnMes = new Date(year, mes + 1, 0).getDate();
+  
+  // Crear celdas vacías para los días antes del 1ro de mes
+  for (let i = 0; i < primerDia; i++) {
+    cont.innerHTML += `<div class="bg-gray-50 rounded p-2 opacity-50 min-h-[100px]"></div>`;
+  }
+  
+  // Dibujar cada día del mes
+  for (let dia = 1; dia <= diasEnMes; dia++) {
+    const fechaStr = `${year}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    const reservasDia = reservasAulaCache.filter(r => r.fecha === fechaStr);
+    
+    // ¿Es hoy?
+    const hoy = new Date();
+    const esHoy = (hoy.getDate() === dia && hoy.getMonth() === mes && hoy.getFullYear() === year);
+    
+    // Generar las etiquetas de las reservas de este día
+    let reservasHTML = reservasDia.map(r => `
+      <div class="bg-teal-100 border border-teal-300 rounded p-1 mb-1 text-[10px] leading-tight overflow-hidden cursor-pointer hover:bg-teal-200" onclick="eliminarReservaAula(${r.id})" title="Clic para cancelar reserva">
+        <div class="font-bold text-teal-900">${r.hora_inicio.substring(0,5)}-${r.hora_fin.substring(0,5)}</div>
+        <div class="text-teal-800 font-semibold truncate">${r.motivo}</div>
+        <div class="text-teal-600 truncate">${r.area}</div>
+      </div>
+    `).join('');
+
+    cont.innerHTML += `
+      <div class="border ${esHoy ? 'border-teal-500 bg-teal-50' : 'border-gray-200 bg-white'} rounded p-1 min-h-[100px] flex flex-col transition hover:shadow-md">
+        <div class="text-right font-bold ${esHoy ? 'text-teal-600' : 'text-gray-500'} text-xs mb-1">${dia}</div>
+        <div class="flex-1 overflow-y-auto max-h-[80px] custom-scrollbar">
+          ${reservasHTML || '<div class="text-center text-gray-300 text-[10px] mt-2">-</div>'}
+        </div>
+      </div>
+    `;
+  }
+}
+
+function actualizarHorariosDisponibles() {
+  const fecha = document.getElementById('aulaFecha').value;
+  if (!fecha) return;
+  
+  const reservasDelDia = reservasAulaCache.filter(r => r.fecha === fecha);
+  const mensaje = document.getElementById('aulaMensaje');
+  
+  if (reservasDelDia.length > 0) {
+    const horasOcupadas = reservasDelDia.map(r => `${r.hora_inicio.substring(0,5)} - ${r.hora_fin.substring(0,5)}`).join(', ');
+    mensaje.innerHTML = `🔴 Ocupado: ${horasOcupadas}`;
+    mensaje.className = 'ml-3 font-semibold text-sm text-red-600';
+  } else {
+    mensaje.innerHTML = '🟢 Todo el día disponible (7:00 am - 11:59 pm)';
+    mensaje.className = 'ml-3 font-semibold text-sm text-green-600';
+  }
+  mensaje.classList.remove('hidden');
+}
+
+async function guardarReservaAula() {
+  const fecha = document.getElementById('aulaFecha').value;
+  const hora_inicio = document.getElementById('aulaHoraInicio').value;
+  const hora_fin = document.getElementById('aulaHoraFin').value;
+  const area = document.getElementById('aulaArea').value.trim();
+  const motivo = document.getElementById('aulaMotivo').value.trim();
+  const solicitante = usuarioActivo.nombre;
+
+  if (!fecha || !hora_inicio || !hora_fin || !motivo || !area) {
+    alert('⚠️ Completa todos los campos para la reserva.'); return;
+  }
+  if (hora_inicio >= hora_fin) {
+    alert('⚠️ La hora de fin debe ser mayor a la hora de inicio.'); return;
+  }
+
+  try {
+    const res = await apiRequest('/api/reservas', 'POST', { fecha, hora_inicio, hora_fin, area, motivo, solicitante });
+    if (res.success) {
+      alert('✅ Aula reservada con éxito.');
+      document.getElementById('aulaMotivo').value = '';
+      document.getElementById('aulaHoraInicio').value = '';
+      document.getElementById('aulaHoraFin').value = '';
+      document.getElementById('aulaMensaje').classList.add('hidden');
+      await cargarReservasAula();
+    } else {
+      alert('❌ ' + res.error);
+    }
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
+async function eliminarReservaAula(id) {
+  if (!confirm('¿Cancelar esta reserva?')) return;
+  try {
+    await apiRequest(`/api/reservas/${id}`, 'DELETE');
+    await cargarReservasAula();
+    alert('🗑️ Reserva cancelada');
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   recuperarSesion();
 });
