@@ -1472,9 +1472,6 @@ function limpiarFiltrosMis() {
   cargarMisSolicitudes();
 }
 
-// ============================================================
-// BANDEJA PROYECTOS
-// ============================================================
 async function cargarBandejaProyectos() {
   const lista = document.getElementById('listaProyectos');
   lista.innerHTML = '';
@@ -1499,17 +1496,18 @@ async function cargarBandejaProyectos() {
   if (fBuscar) proyectos = proyectos.filter(s => s.solicitante.toLowerCase().includes(fBuscar) || (s.nombreEvento && s.nombreEvento.toLowerCase().includes(fBuscar)));
   if (fFecha) proyectos = proyectos.filter(s => s.fechaEvento === fFecha || s.fechaSolicitud === fFecha);
   if (fEstado) proyectos = proyectos.filter(s => s.estado === fEstado);
+  
   proyectos.sort((a, b) => {
     if (tabProyActiva === 'evento') {
       const fechaA = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
       const fechaB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
       return fechaA - fechaB;
     }
-    // Para SERVICIOS: las más antiguas primero
     const fechaA = new Date(a.fecha_creacion || a.fechaSolicitud).getTime();
     const fechaB = new Date(b.fecha_creacion || b.fechaSolicitud).getTime();
-    return fechaA - fechaB; // <--- Aquí cambió
+    return fechaA - fechaB;
   });
+  
   if (proyectos.length === 0) { lista.innerHTML = '<p class="text-gray-500">✅ Sin solicitudes con estos filtros.</p>'; return; }
 
   for (const s of proyectos) {
@@ -1532,6 +1530,7 @@ async function cargarBandejaProyectos() {
       botones += `<button onclick="desbloquearSolicitud(${s.id})" class="bg-colegio-morado text-white px-4 py-2 rounded">🔓 Desbloquear</button>`;
     }
     if (s.estado === 'DESBLOQUEADA') botones += `<button onclick="bloquearSolicitud(${s.id})" class="btn-bloquear">🔒 Bloquear</button>`;
+    
     const puedeModificar = (s.estado !== 'APROBADA' && !esConcluida(s.estado)) || s.estado === 'DESBLOQUEADA';
     if (puedeModificar) {
       botones += `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded">✏️ Modificar</button>`;
@@ -1541,11 +1540,18 @@ async function cargarBandejaProyectos() {
     if (s.estado === 'APROBADA' && p.includes('proyectos')) {
       botones += `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded">✏️ Modificar (mantiene autorización)</button>`;
     }
+    
+    // 🛡️ NUEVO: Botón de Cancelar para el administrador
+    if (s.estado === 'APROBADA' && p.includes('mantenimiento')) {
+      botones += `<button onclick="cancelarSolicitud(${s.id})" class="bg-red-600 text-white px-3 py-1 rounded">🚫 Cancelar</button>`;
+    }
+
     botones += `<button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>`;
     botones += `<button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded">🖨️ Imprimir</button>`;
 
-    if (numeroWhatsAppDestino && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
-      botones += `<button onclick="enviarWhatsApp(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
+    // 🛡️ NUEVO: Usar la función inteligente de WhatsApp
+    if ((numeroWhatsAppDestino || numeroWhatsAppRedes) && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
+      botones += `<button onclick="enviarWhatsAppInteligente(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
     }
 
     let ordenesHTML = '';
@@ -1567,14 +1573,7 @@ async function cargarBandejaProyectos() {
       </div>`;
   }
 }
-function limpiarFiltrosProyectos() {
-  document.getElementById('filtroProyBuscar').value = '';
-  document.getElementById('filtroProyFecha').value = '';
-  document.getElementById('filtroProyEstado').value = '';
-  document.getElementById('toggleConcluidasProyectos').checked = false;
-  cargarBandejaProyectos();
-}
-
+  
 // ============================================================
 // BANDEJA REDES
 // ============================================================
@@ -1719,6 +1718,8 @@ async function filtrarSolicitudesCoordinacion() {
 
     let btnConcluir = (s.tipo === 'servicio' && s.estado === 'APROBADA' && esAdmin)
       ? `<button onclick="marcarConcluidaDirecto(${s.id})" class="bg-colegio-verde text-white px-3 py-1 rounded text-sm">✅ Concluir Directo</button>` : '';
+    let btnCancelarSolicitud = (s.estado === 'APROBADA' && esAdmin)
+     ? `<button onclick="cancelarSolicitud(${s.id})" class="bg-red-600 text-white px-3 py-1 rounded text-sm">🚫 Cancelar</button>` : '';
     let btnConcluirEvento = (s.tipo === 'evento' && s.estado === 'APROBADA' && esAdmin)
       ? `<button onclick="concluirEvento(${s.id})" class="bg-colegio-verde text-white px-3 py-1 rounded text-sm">✅ Concluir</button>` : '';
     let btnDesbloquear = ((s.estado === 'APROBADA' || esConcluida(s.estado)) && esAdmin)
@@ -1757,7 +1758,7 @@ async function filtrarSolicitudesCoordinacion() {
           <span class="font-semibold text-sm">${est} ${badge}</span>
           <button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>
           <button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
-          ${btnModificar}${btnWhatsApp}${btnGenerarOrden}${btnConcluir}${btnConcluirEvento}${btnDesbloquear}${btnBloquear}${btnEliminar}${btnObservacion}
+          ${btnModificar}${btnWhatsApp}${btnGenerarOrden}${btnConcluir}${btnConcluirEvento}${btnDesbloquear}${btnBloquear}${btnEliminar}${btnObservacion}${btnCancelarSolicitud}
         </div>
         ${ordenesHTML}
         ${obsHTML}
@@ -1819,6 +1820,26 @@ async function eliminarSolicitud(id) {
     await apiRequest(`/api/solicitudes/${id}`, 'DELETE');
     solicitudes = solicitudes.filter(s => s.id !== id);
     guardarRespaldoLocal(); recargarVistaActual(); alert('🗑️ Solicitud Eliminada');
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
+  async function cancelarSolicitud(id) {
+  if (!confirm('⚠️ ¿Cancelar esta solicitud? Se cerrará sin generar órdenes y no se podrá efectuar.')) return;
+  try {
+    const s = solicitudes.find(x => x.id === id);
+    const obs = s.observaciones || [];
+    obs.push({ autor: usuarioActivo.nombre, rol: 'Sistema', texto: 'Solicitud CANCELADA por el administrador.', fecha: new Date().toISOString() });
+    
+    await apiRequest(`/api/solicitudes/${id}`, 'PUT', { 
+      estado: 'CONCLUIDO_DIRECTO', 
+      concluidoPor: usuarioActivo.nombre, 
+      fechaConclusion: new Date().toISOString(),
+      observaciones: obs
+    });
+    
+    await cargarDatosIniciales(); 
+    alert('🚫 Solicitud cancelada.'); 
+    recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
 
