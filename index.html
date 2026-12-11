@@ -3124,44 +3124,100 @@ function cerrarVistaPrevia() {
 // ============================================================
 // EXPORTAR EXCEL / RESET CICLO
 // ============================================================
-function exportarExcelAnalisis() {
+async function exportarExcelAnalisis() {
   try {
+    mostrarEstado('🔄 Generando Excel completo...', 'saving');
+    
+    // Traer datos frescos de todas las tablas
+    const [solicitudesData, empleadosData, incidenciasData, comprasData, proveedoresData, seccionesData, reservasData] = await Promise.all([
+      apiRequest('/api/solicitudes'),
+      apiRequest('/api/empleados'),
+      apiRequest('/api/incidencias'),
+      apiRequest('/api/compras'),
+      apiRequest('/api/proveedores'),
+      apiRequest('/api/secciones'),
+      apiRequest('/api/reservas')
+    ]);
+
     const wb = XLSX.utils.book_new();
     
-    // Hoja 1: Solicitudes
-    const solSheet = XLSX.utils.json_to_sheet(solicitudes.map(s => ({
+    // 1. Hoja Solicitudes
+    const solSheet = XLSX.utils.json_to_sheet(solicitudesData.map(s => ({
       ID: s.id, Tipo: s.tipo, Área: s.area, Solicitante: s.solicitante,
       Descripción: s.descripcion, Estado: s.estado,
       'Fecha solicitud': s.fechaSolicitud, 'Fecha evento': s.fechaEvento || '',
       'Nombre evento': s.nombreEvento || '', 'Lugar evento': s.lugarEvento || '',
-      'Departamentos': (s.departamentos || []).join(', '),
+      'Departamentos': (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(', '),
       'Autorizó': s.autorizadoPor || '', 'Concluyó': s.concluidoPor || '',
+      'Observaciones': (s.observaciones || []).map(o => `${o.autor}: ${o.texto}`).join(' | '),
       'Fecha creación': s.fecha_creacion || ''
     })));
     XLSX.utils.book_append_sheet(wb, solSheet, 'Solicitudes');
 
-    // Hoja 2: Reservas del Aula (NUEVO)
-    if (reservasAulaCache && reservasAulaCache.length > 0) {
-      const aulaSheet = XLSX.utils.json_to_sheet(reservasAulaCache.map(r => ({
-        'ID': r.id,
-        'Fecha': r.fecha,
-        'Hora Inicio': r.hora_inicio,
-        'Hora Fin': r.hora_fin,
-        'Área': r.area,
-        'Motivo': r.motivo,
-        'Solicitante': r.solicitante,
-        'Creado el': r.fecha_creacion
+    // 2. Hoja Reservas Aula
+    if (reservasData && reservasData.length > 0) {
+      const aulaSheet = XLSX.utils.json_to_sheet(reservasData.map(r => ({
+        'ID': r.id, 'Fecha': r.fecha, 'Hora Inicio': r.hora_inicio.substring(0,5), 'Hora Fin': r.hora_fin.substring(0,5),
+        'Área': r.area, 'Motivo': r.motivo, 'Solicitante': r.solicitante, 'Creado el': r.fecha_creacion
       })));
       XLSX.utils.book_append_sheet(wb, aulaSheet, 'Reservas Aula');
     }
 
-    XLSX.writeFile(wb, `reporte_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    alert('✅ Excel descargado con todos los datos');
-  } catch (e) { alert('❌ Error: ' + e.message); }
+    // 3. Hoja Empleados
+    if (empleadosData && empleadosData.length > 0) {
+      const empSheet = XLSX.utils.json_to_sheet(empleadosData.map(e => ({
+        ID: e.id, Nombre: e.nombre, Puesto: e.puesto, Activo: e.activo ? 'Sí' : 'No',
+        'Lun': `${e.lunes_entrada || '--'} a ${e.lunes_salida || '--'}`,
+        'Mar': `${e.martes_entrada || '--'} a ${e.martes_salida || '--'}`,
+        'Mié': `${e.miercoles_entrada || '--'} a ${e.miercoles_salida || '--'}`,
+        'Jue': `${e.jueves_entrada || '--'} a ${e.jueves_salida || '--'}`,
+        'Vie': `${e.viernes_entrada || '--'} a ${e.viernes_salida || '--'}`,
+        'Sáb': `${e.sabado_entrada || '--'} a ${e.sabado_salida || '--'}`
+      })));
+      XLSX.utils.book_append_sheet(wb, empSheet, 'Empleados');
+    }
+
+    // 4. Hoja Incidencias
+    if (incidenciasData && incidenciasData.length > 0) {
+      const incSheet = XLSX.utils.json_to_sheet(incidenciasData.map(i => ({
+        ID: i.id, Empleado: i.empleado_nombre || i.empleado_id, Tipo: i.tipo,
+        'Fecha Reg.': i.fecha, 'Inicio': i.fecha_inicio || '', 'Fin': i.fecha_fin || '',
+        'Modalidad': i.modalidad_horas || 'N/A', 'Duración': i.duracion_texto || '', Motivo: i.motivo || ''
+      })));
+      XLSX.utils.book_append_sheet(wb, incSheet, 'Incidencias');
+    }
+
+    // 5. Hoja Compras
+    if (comprasData && comprasData.length > 0) {
+      const comprasSheet = XLSX.utils.json_to_sheet(comprasData.map(c => ({
+        'Folio': c.folio || c.id, Proveedor: c.proveedor_nombre || '', 'Solicitado por': c.solicitado_por || '',
+        'Fecha': c.fecha || '', 'Artículos': (c.articulos || []).map(a => `${a.cantidad} x ${a.articulo}`).join(' | '),
+        Observaciones: c.observaciones || ''
+      })));
+      XLSX.utils.book_append_sheet(wb, comprasSheet, 'Compras');
+    }
+
+    // 6. Hoja Proveedores
+    if (proveedoresData && proveedoresData.length > 0) {
+      const provSheet = XLSX.utils.json_to_sheet(proveedoresData.map(p => ({ ID: p.id, Nombre: p.nombre })));
+      XLSX.utils.book_append_sheet(wb, provSheet, 'Proveedores');
+    }
+
+    // 7. Hoja Secciones
+    if (seccionesData && seccionesData.length > 0) {
+      const secSheet = XLSX.utils.json_to_sheet(seccionesData.map(s => ({ ID: s.id, Nombre: s.nombre })));
+      XLSX.utils.book_append_sheet(wb, secSheet, 'Secciones');
+    }
+
+    XLSX.writeFile(wb, `Reporte_Completo_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    mostrarEstado('✅ Excel descargado correctamente', 'online');
+    
+  } catch (e) { 
+    mostrarEstado('❌ Error al exportar', 'error');
+    alert('❌ Error al exportar Excel: ' + e.message); 
+  }
 }
-// ============================================================
-// INICIALIZACIÓN
-// ============================================================
+
 function recargarVistaActual() {
   const seccion = document.querySelector('main>section:not(.hidden)');
   if (!seccion) return;
@@ -3172,18 +3228,20 @@ function recargarVistaActual() {
   else if (seccion.id === 'panelOrdenes') cargarOrdenes();
   else if (seccion.id === 'panelIncidencias') cargarIncidencias();
   else if (seccion.id === 'panelCompras') cargarCompras();
+  else if (seccion.id === 'panelAula') cargarReservasAula(); // Recarga el calendario
   else if (seccion.id === 'panelCoordinacion') {
     if (!document.getElementById('adminSolicitudes').classList.contains('hidden')) {
       filtrarSolicitudesCoordinacion();
     }
   }
 }
-  // ============================================================
+
+// ============================================================
 // AULA SANTA TERESA (CON PERMISOS Y MODAL)
 // ============================================================
 let reservasAulaCache = [];
 let fechaCalendarioAula = new Date(); 
-let reservaSeleccionada = null; // Variable para guardar el evento que estamos viendo
+let reservaSeleccionada = null; 
 
 async function cargarReservasAula() {
   try {
@@ -3201,6 +3259,8 @@ function cambiarMesAula(delta) {
 function renderCalendarioAula() {
   const cont = document.getElementById('calendarioAula');
   const tituloMes = document.getElementById('mesActualAula');
+  if (!cont || !tituloMes) return; // Protección
+  
   cont.innerHTML = '';
   
   const year = fechaCalendarioAula.getFullYear();
@@ -3220,7 +3280,6 @@ function renderCalendarioAula() {
     const reservasDia = reservasAulaCache.filter(r => r.fecha === fechaStr);
     const esHoy = (new Date().getDate() === dia && new Date().getMonth() === mes && new Date().getFullYear() === year);
     
-    // AHORA AL HACER CLIC SE ABRE EL MODAL, NO SE ELIMINA
     let reservasHTML = reservasDia.map(r => `
       <div onclick="verDetalleReserva(${r.id})" class="bg-teal-100 border border-teal-300 rounded p-1 mb-1 text-[10px] leading-tight cursor-pointer hover:bg-teal-200 hover:shadow-md transition-all" title="Clic para ver detalles">
         <div class="font-bold text-teal-900">${r.hora_inicio.substring(0,5)}-${r.hora_fin.substring(0,5)}</div>
@@ -3240,7 +3299,7 @@ function renderCalendarioAula() {
   }
 }
 
-// -- LÓGICA DEL MODAL --
+// -- LÓGICA DEL MODAL Y FORMULARIO --
 function verDetalleReserva(id) {
   const r = reservasAulaCache.find(x => x.id === id);
   if (!r) return;
@@ -3252,7 +3311,6 @@ function verDetalleReserva(id) {
   document.getElementById('rvMotivo').textContent = r.motivo;
   document.getElementById('rvSolicitante').textContent = r.solicitante;
 
-  // Validar permisos: Eres dueño de la reserva O eres admin
   const p = usuarioActivo.permisos || [];
   const esAdmin = p.includes('mantenimiento') || p.includes('proyectos') || usuarioActivo.esMaestra;
   const esDueño = r.creador_id === usuarioActivo.id;
@@ -3272,50 +3330,35 @@ function verDetalleReserva(id) {
   document.getElementById('modalDetalleReserva').classList.add('flex');
 }
 
-function cerrarModalDetalleReserva() {
-  document.getElementById('modalDetalleReserva').classList.add('hidden');
-  document.getElementById('modalDetalleReserva').classList.remove('flex');
-  reservaSeleccionada = null;
-  // Limpiar el formulario por si estaba en modo edición
-  document.getElementById('aulaFecha').value = '';
-  document.getElementById('aulaHoraInicio').value = '';
-  document.getElementById('aulaHoraFin').value = '';
-  document.getElementById('aulaArea').value = '';
-  document.getElementById('aulaMotivo').value = '';
-  document.getElementById('aulaMotivo').dataset.editId = ''; 
-  document.querySelector('#panelAula button[onclick="guardarReservaAula()"]').textContent = 'Reservar Espacio';
-  document.querySelector('#panelAula button[onclick="guardarReservaAula()"]').className = 'bg-teal-600 text-white px-6 py-2 rounded font-bold hover:bg-teal-700';
-}
-
 function prepararEdicionReserva() {
   if (!reservaSeleccionada) return;
   
-  // Llenar los datos
   document.getElementById('aulaFecha').value = reservaSeleccionada.fecha;
   document.getElementById('aulaHoraInicio').value = reservaSeleccionada.hora_inicio.substring(0,5);
   document.getElementById('aulaHoraFin').value = reservaSeleccionada.hora_fin.substring(0,5);
   document.getElementById('aulaArea').value = reservaSeleccionada.area;
   document.getElementById('aulaMotivo').value = reservaSeleccionada.motivo;
   
-  // Guardamos el ID en un atributo oculto para saber que estamos editando
   document.getElementById('aulaMotivo').dataset.editId = reservaSeleccionada.id; 
 
-  // Cambiar el botón de guardar
   const btn = document.getElementById('btnGuardarAula');
   btn.textContent = '💾 Guardar Cambios';
   btn.className = 'bg-colegio-naranja text-white px-6 py-2 rounded font-bold hover:bg-orange-700';
   
-  // Mostrar botón de cancelar
   document.getElementById('btnCancelarAula').classList.remove('hidden');
 
-  // Cerrar el modal y hacer scroll hacia arriba para ver el formulario
   document.getElementById('modalDetalleReserva').classList.add('hidden');
   document.getElementById('modalDetalleReserva').classList.remove('flex');
   document.getElementById('aulaFecha').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+function cerrarModalDetalleReserva() {
+  document.getElementById('modalDetalleReserva').classList.add('hidden');
+  document.getElementById('modalDetalleReserva').classList.remove('flex');
+  reservaSeleccionada = null;
+}
+
 function cancelarEdicionAula() {
-  // Limpiar el formulario
   document.getElementById('aulaFecha').value = '';
   document.getElementById('aulaHoraInicio').value = '';
   document.getElementById('aulaHoraFin').value = '';
@@ -3323,12 +3366,10 @@ function cancelarEdicionAula() {
   document.getElementById('aulaMotivo').value = '';
   document.getElementById('aulaMotivo').dataset.editId = ''; 
   
-  // Regresar el botón a la normalidad
   const btn = document.getElementById('btnGuardarAula');
   btn.textContent = 'Reservar Espacio';
   btn.className = 'bg-teal-600 text-white px-6 py-2 rounded font-bold hover:bg-teal-700';
   
-  // Ocultar el botón de cancelar
   document.getElementById('btnCancelarAula').classList.add('hidden');
   document.getElementById('aulaMensaje').classList.add('hidden');
 }
@@ -3366,56 +3407,18 @@ async function guardarReservaAula() {
       alert('✅ Aula reservada con éxito.');
     }
     
-    cancelarEdicionAula(); // Limpia el form y regresa los botones
-    await cargarReservasAula(); // Recarga el calendario
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-  
-// -- GUARDAR (NUEVA O EDITADA) --
-async function guardarReservaAula() {
-  const editId = document.getElementById('aulaMotivo').dataset.editId;
-  const fecha = document.getElementById('aulaFecha').value;
-  const hora_inicio = document.getElementById('aulaHoraInicio').value;
-  const hora_fin = document.getElementById('aulaHoraFin').value;
-  const area = document.getElementById('aulaArea').value.trim();
-  const motivo = document.getElementById('aulaMotivo').value.trim();
-  
-  // Solo pedimos el nombre si es nueva, si es edición mantenemos el dueño original
-  let solicitante = usuarioActivo.nombre;
-  if (editId) {
-    const original = reservasAulaCache.find(x => x.id === parseInt(editId));
-    if (original) solicitante = original.solicitante;
-  }
-
-  if (!fecha || !hora_inicio || !hora_fin || !motivo || !area) {
-    alert('⚠️ Completa todos los campos para la reserva.'); return;
-  }
-  if (hora_inicio >= hora_fin) {
-    alert('⚠️ La hora de fin debe ser mayor a la hora de inicio.'); return;
-  }
-
-  const payload = { fecha, hora_inicio, hora_fin, area, motivo, solicitante, creador_id: usuarioActivo.id };
-
-  try {
-    if (editId) {
-      await apiRequest(`/api/reservas/${editId}`, 'PUT', payload);
-      alert('✅ Reserva modificada con éxito.');
-    } else {
-      const res = await apiRequest('/api/reservas', 'POST', payload);
-      if (!res.success) { alert('❌ ' + res.error); return; }
-      alert('✅ Aula reservada con éxito.');
-    }
-    
-    // Limpiamos el form y recargamos
-    cerrarModalDetalleReserva();
+    cancelarEdicionAula();
     await cargarReservasAula();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
 
-async function eliminarReservaAula(id) {
-  if (!confirm('¿Cancelar esta reserva?')) return;
+async function eliminarReservaAula() {
+  if (!reservaSeleccionada) return;
+  if (!confirm('⚠️ ¿Cancelar esta reserva? Se liberará el horario.')) return;
+  
   try {
-    await apiRequest(`/api/reservas/${id}`, 'DELETE');
+    await apiRequest(`/api/reservas/${reservaSeleccionada.id}`, 'DELETE');
+    cerrarModalDetalleReserva();
     await cargarReservasAula();
     alert('🗑️ Reserva cancelada');
   } catch (e) { alert('❌ Error: ' + e.message); }
