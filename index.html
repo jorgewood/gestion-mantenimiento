@@ -866,7 +866,18 @@ document.addEventListener('click', (e) => {
 
 function guardarRespaldoLocal() {
   try {
-    const backup = { fecha: new Date().toLocaleString('es-MX'), usuarios, solicitudes, numeroWhatsAppDestino, numeroWhatsAppRedes, logoDataURL, nombreResponsableMantenimiento, nombreResponsableRedes, timestamp: Date.now() };
+    const backup = { 
+      fecha: new Date().toLocaleString('es-MX'), 
+      usuarios, 
+      solicitudes, 
+      numeroWhatsAppDestino, 
+      numeroWhatsAppRedes, 
+      logoDataURL, 
+      nombreResponsableMantenimiento, 
+      nombreResponsableRedes, 
+      reservasAulaCache, // 🛡️ NUEVO
+      timestamp: Date.now() 
+    };
     localStorage.setItem('app_backup_auto', JSON.stringify(backup));
     mostrarEstado('💾 Datos guardados localmente', 'saving');
     setTimeout(() => mostrarEstado('✅ Datos sincronizados', 'online'), 1500);
@@ -3116,6 +3127,8 @@ function cerrarVistaPrevia() {
 function exportarExcelAnalisis() {
   try {
     const wb = XLSX.utils.book_new();
+    
+    // Hoja 1: Solicitudes
     const solSheet = XLSX.utils.json_to_sheet(solicitudes.map(s => ({
       ID: s.id, Tipo: s.tipo, Área: s.area, Solicitante: s.solicitante,
       Descripción: s.descripcion, Estado: s.estado,
@@ -3126,21 +3139,26 @@ function exportarExcelAnalisis() {
       'Fecha creación': s.fecha_creacion || ''
     })));
     XLSX.utils.book_append_sheet(wb, solSheet, 'Solicitudes');
-    XLSX.writeFile(wb, `reporte_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    alert('✅ Excel descargado');
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
-async function resetCicloEscolar() {
-  if (!confirm('⚠️ ESTO BORRARÁ TODAS LAS SOLICITUDES, ÓRDENES, INCIDENCIAS Y COMPRAS.\n\n¿Descargaste el respaldo primero?\n\n¿Continuar?')) return;
-  const conf = prompt('Escribe: RESET-CICLO');
-  if (conf !== 'RESET-CICLO') { alert('❌ Cancelado'); return; }
-  try {
-    await apiRequest('/api/reset-ciclo', 'POST', { confirmacion: 'RESET-CICLO' });
-    alert('✅ Ciclo reiniciado');
-    location.reload();
-  } catch (e) { alert('❌ Error: ' + e.message); }
-}
 
+    // Hoja 2: Reservas del Aula (NUEVO)
+    if (reservasAulaCache && reservasAulaCache.length > 0) {
+      const aulaSheet = XLSX.utils.json_to_sheet(reservasAulaCache.map(r => ({
+        'ID': r.id,
+        'Fecha': r.fecha,
+        'Hora Inicio': r.hora_inicio,
+        'Hora Fin': r.hora_fin,
+        'Área': r.area,
+        'Motivo': r.motivo,
+        'Solicitante': r.solicitante,
+        'Creado el': r.fecha_creacion
+      })));
+      XLSX.utils.book_append_sheet(wb, aulaSheet, 'Reservas Aula');
+    }
+
+    XLSX.writeFile(wb, `reporte_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    alert('✅ Excel descargado con todos los datos');
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
 // ============================================================
 // INICIALIZACIÓN
 // ============================================================
