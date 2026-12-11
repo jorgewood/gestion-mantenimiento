@@ -1403,15 +1403,13 @@ async function cargarMisSolicitudes() {
   if (fEstado) mis = mis.filter(s => s.estado === fEstado);
   mis.sort((a, b) => {
     if (tabMisActiva === 'evento') {
-      // Ordena por la fecha del evento más próxima
       const fechaA = a.fechaEvento ? new Date(a.fechaEvento).getTime() : Infinity;
       const fechaB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
       return fechaA - fechaB;
     }
-     // Para SERVICIOS: las más antiguas primero
     const fechaA = new Date(a.fecha_creacion || a.fechaSolicitud).getTime();
     const fechaB = new Date(b.fecha_creacion || b.fechaSolicitud).getTime();
-    return fechaA - fechaB; // <--- Aquí cambió
+    return fechaA - fechaB;
   });
   if (mis.length === 0) { lista.innerHTML = '<p class="text-gray-500">No tienes solicitudes registradas con estos filtros.</p>'; return; }
 
@@ -1440,6 +1438,33 @@ async function cargarMisSolicitudes() {
       }
     }
 
+    let botonObservacionMis = `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>`;
+
+    let obsHTML = '';
+    if (s.observaciones && s.observaciones.length > 0) {
+      obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
+      s.observaciones.forEach((obs, index) => { 
+        const esAutor = obs.autor === usuarioActivo.nombre;
+        const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
+        const puedeEditar = esAutor || esAdmin;
+        
+        let botonesObs = puedeEditar 
+          ? `<div class="flex gap-1 ml-2">
+               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
+               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
+             </div>` : '';
+        obsHTML += `
+          <div class="observacion-item flex justify-between items-start">
+            <div>
+              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
+              <div class="obs-texto">${obs.texto}</div>
+            </div>
+            ${botonesObs}
+          </div>`; 
+      });
+      obsHTML += `</div>`;
+    }
+
     let ordenesHTML = '';
     try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, false); } catch (e) {}
     
@@ -1456,10 +1481,12 @@ async function cargarMisSolicitudes() {
         <div class="text-sm mt-1">${s.descripcion}</div>
         <div class="mt-2 font-semibold">${est} ${badge}</div>
         ${ordenesHTML}
+        ${obsHTML}
         <div class="mt-2 flex gap-2 flex-wrap">
           <button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>
           <button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded text-sm">🖨️ Imprimir</button>
           ${botonModificar}
+          ${botonObservacionMis}
         </div>
       </div>`;
   }
@@ -1472,6 +1499,9 @@ function limpiarFiltrosMis() {
   cargarMisSolicitudes();
 }
 
+// ============================================================
+// BANDEJA PROYECTOS
+// ============================================================
 async function cargarBandejaProyectos() {
   const lista = document.getElementById('listaProyectos');
   lista.innerHTML = '';
@@ -1541,7 +1571,6 @@ async function cargarBandejaProyectos() {
       botones += `<button onclick="editarSolicitud(${s.id})" class="bg-colegio-naranja text-white px-3 py-1 rounded">✏️ Modificar (mantiene autorización)</button>`;
     }
     
-    // 🛡️ NUEVO: Botón de Cancelar para el administrador
     if (s.estado === 'APROBADA' && p.includes('mantenimiento')) {
       botones += `<button onclick="cancelarSolicitud(${s.id})" class="bg-red-600 text-white px-3 py-1 rounded">🚫 Cancelar</button>`;
     }
@@ -1549,9 +1578,32 @@ async function cargarBandejaProyectos() {
     botones += `<button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>`;
     botones += `<button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded">🖨️ Imprimir</button>`;
 
-    // 🛡️ NUEVO: Usar la función inteligente de WhatsApp
     if ((numeroWhatsAppDestino || numeroWhatsAppRedes) && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
       botones += `<button onclick="enviarWhatsAppInteligente(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
+    }
+
+    let obsHTML = '';
+    if (s.observaciones && s.observaciones.length > 0) {
+      obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
+      s.observaciones.forEach((obs, index) => { 
+        const esAutor = obs.autor === usuarioActivo.nombre;
+        const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
+        const puedeEditar = esAutor || esAdmin;
+        let botonesObs = puedeEditar 
+          ? `<div class="flex gap-1 ml-2">
+               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
+               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
+             </div>` : '';
+        obsHTML += `
+          <div class="observacion-item flex justify-between items-start">
+            <div>
+              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
+              <div class="obs-texto">${obs.texto}</div>
+            </div>
+            ${botonesObs}
+          </div>`; 
+      });
+      obsHTML += `</div>`;
     }
 
     let ordenesHTML = '';
@@ -1569,11 +1621,19 @@ async function cargarBandejaProyectos() {
         <div class="text-sm mt-1">${s.descripcion}</div>
         <div class="mt-2 font-semibold">${etiqueta} ${badge}</div>
         ${ordenesHTML}
+        ${obsHTML}
         <div class="mt-3 flex flex-wrap gap-2">${botones}</div>
       </div>`;
   }
 }
-  
+function limpiarFiltrosProyectos() {
+  document.getElementById('filtroProyBuscar').value = '';
+  document.getElementById('filtroProyFecha').value = '';
+  document.getElementById('filtroProyEstado').value = '';
+  document.getElementById('toggleConcluidasProyectos').checked = false;
+  cargarBandejaProyectos();
+}
+
 // ============================================================
 // BANDEJA REDES
 // ============================================================
@@ -1598,10 +1658,9 @@ async function cargarBandejaRedes() {
       const fechaB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : Infinity;
       return fechaA - fechaB;
     }
-    // Para SERVICIOS: las más antiguas primero
     const fechaA = new Date(a.fecha_creacion || a.fechaSolicitud).getTime();
     const fechaB = new Date(b.fecha_creacion || b.fechaSolicitud).getTime();
-    return fechaA - fechaB; // <--- Aquí cambió
+    return fechaA - fechaB;
   });
   if (redes.length === 0) { lista.innerHTML = '<p class="text-gray-500">✅ Sin solicitudes con estos filtros.</p>'; return; }
 
@@ -1638,8 +1697,32 @@ async function cargarBandejaRedes() {
     }
     botones += `<button onclick="verSolicitud(${s.id})" class="btn-ver">👁️ Ver</button>`;
     botones += `<button onclick="imprimirSolicitud(${s.id})" class="bg-gray-200 px-3 py-1 rounded">🖨️ Imprimir</button>`;
-    if (numeroWhatsAppRedes && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
-      botones += `<button onclick="enviarWhatsAppRedes(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
+    if ((numeroWhatsAppDestino || numeroWhatsAppRedes) && (s.estado === 'APROBADA' || esConcluida(s.estado))) {
+      botones += `<button onclick="enviarWhatsAppInteligente(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
+    }
+
+    let obsHTML = '';
+    if (s.observaciones && s.observaciones.length > 0) {
+      obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
+      s.observaciones.forEach((obs, index) => { 
+        const esAutor = obs.autor === usuarioActivo.nombre;
+        const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
+        const puedeEditar = esAutor || esAdmin;
+        let botonesObs = puedeEditar 
+          ? `<div class="flex gap-1 ml-2">
+               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
+               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
+             </div>` : '';
+        obsHTML += `
+          <div class="observacion-item flex justify-between items-start">
+            <div>
+              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
+              <div class="obs-texto">${obs.texto}</div>
+            </div>
+            ${botonesObs}
+          </div>`; 
+      });
+      obsHTML += `</div>`;
     }
 
     let ordenesHTML = '';
@@ -1658,6 +1741,7 @@ async function cargarBandejaRedes() {
         <div class="text-sm mt-1">${s.descripcion}</div>
         <div class="mt-2 font-semibold">${etiqueta} ${badge}</div>
         ${ordenesHTML}
+        ${obsHTML}
         <div class="mt-3 flex flex-wrap gap-2">${botones}</div>
       </div>`;
   }
@@ -1737,16 +1821,21 @@ async function filtrarSolicitudesCoordinacion() {
     if (s.observaciones && s.observaciones.length > 0) {
       obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
       s.observaciones.forEach((obs, index) => { 
+        const esAutor = obs.autor === usuarioActivo.nombre;
+        const puedeEditar = esAutor || esAdmin || esCuentaMaestra();
+        let botonesObs = puedeEditar 
+          ? `<div class="flex gap-1 ml-2">
+               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
+               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
+             </div>` 
+          : '';
         obsHTML += `
-          <div class="observacion-item flex justify-between items-center">
+          <div class="observacion-item flex justify-between items-start">
             <div>
               <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
               <div class="obs-texto">${obs.texto}</div>
             </div>
-            <div class="flex gap-1">
-              <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
-              <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
-            </div>
+            ${botonesObs}
           </div>`; 
       });
       obsHTML += `</div>`;
@@ -1778,7 +1867,6 @@ async function filtrarSolicitudesCoordinacion() {
       </div>`;
   }
 }
-  
 function limpiarFiltros() {
   document.getElementById('filtroSolicitante').value = '';
   document.getElementById('filtroFecha').value = '';
