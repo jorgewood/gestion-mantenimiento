@@ -2035,6 +2035,48 @@ async function agregarObservacion(id) {
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
 
+  async function editarObservacion(id, index) {
+  const s = solicitudes.find(x => x.id === id);
+  if (!s || !s.observaciones[index]) return;
+
+  const obs = s.observaciones[index];
+  const esAutor = obs.autor === usuarioActivo.nombre;
+  const p = usuarioActivo.permisos || [];
+  const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
+
+  if (!esAutor && !esAdmin) { alert('🔒 Solo puedes editar tus propias observaciones.'); return; }
+
+  const nuevoTexto = prompt('✏️ Edita tu observación:', obs.texto);
+  if (!nuevoTexto || nuevoTexto.trim() === obs.texto) return;
+
+  try {
+    await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', { index, texto: nuevoTexto.trim() });
+    await cargarDatosIniciales(); 
+    alert('✅ Observación editada'); 
+    recargarVistaActual();
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
+async function eliminarObservacion(id, index) {
+  const s = solicitudes.find(x => x.id === id);
+  if (!s || !s.observaciones[index]) return;
+
+  const obs = s.observaciones[index];
+  const esAutor = obs.autor === usuarioActivo.nombre;
+  const p = usuarioActivo.permisos || [];
+  const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
+
+  if (!esAutor && !esAdmin) { alert('🔒 Solo puedes eliminar tus propias observaciones.'); return; }
+  if (!confirm('¿Eliminar esta observación?')) return;
+
+  try {
+    await apiRequest(`/api/solicitudes/${id}/observaciones`, 'DELETE', { index });
+    await cargarDatosIniciales(); 
+    alert('🗑️ Observación eliminada'); 
+    recargarVistaActual();
+  } catch (e) { alert('❌ Error: ' + e.message); }
+}
+
 // ============================================================
 // WHATSAPP
 // ============================================================
