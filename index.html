@@ -747,6 +747,7 @@ let intervaloRefresco = null;
 let incidenciasCache = [];
 let empleadosCache = [];
 let vistaPreviaActual = null;
+let solicitudesEditadasRecientemente = {}; // { idSolicitud: timestamp }
 window.ordenesCache = []; // CACHÉ PARA VER/ELIMINAR ÓRDENES
 
 // ============================================================
@@ -1062,34 +1063,42 @@ function iniciarAutoRefresco() {
     try {
       const datos = await apiRequest('/api/solicitudes');
       
-      // ⏸️ PAUSA DE SEGURIDAD: Si hubo edición reciente, no pisar los datos
+      // 🛡️ FILTRAR: No pisar solicitudes editadas en los últimos 30 segundos
       const ahora = Date.now();
-      const editadoHacePoco = solicitudes.some(s => {
-        if (!s.observaciones || !Array.isArray(s.observaciones)) return false;
-        return s.observaciones.some(o => {
-          if (!o.fecha) return false;
-          const fechaObs = new Date(o.fecha).getTime();
-          return (ahora - fechaObs) < 5000; // últimos 5 segundos
-        });
+      const hace30Seg = ahora - 30000;
+      
+      // Identificar IDs que NO debemos pisar
+      const idsProtegidos = Object.entries(solicitudesEditadasRecientemente)
+        .filter(([id, timestamp]) => timestamp > hace30Seg)
+        .map(([id]) => parseInt(id));
+      
+      // Limpiar los que ya expiraron
+      Object.keys(solicitudesEditadasRecientemente).forEach(id => {
+        if (solicitudesEditadasRecientemente[id] <= hace30Seg) {
+          delete solicitudesEditadasRecientemente[id];
+        }
       });
       
-      if (editadoHacePoco) {
-        console.log('⏸️ Auto-refresco pausado: cambio reciente detectado');
-        return;
-      }
+      // 🔄 Para cada solicitud del servidor, si está protegida, conservar la versión local
+      const datosCombinados = datos.map(srvSol => {
+        if (idsProtegidos.includes(srvSol.id)) {
+          const localSol = solicitudes.find(s => s.id === srvSol.id);
+          return localSol || srvSol; // Conservar la local si existe
+        }
+        return srvSol;
+      });
       
-      // Notificaciones de nuevas solicitudes (esto sí es seguro)
-      if (solicitudes.length > 0 && datos.length > solicitudes.length) {
-        const nueva = datos[0];
+      // Notificaciones de nuevas solicitudes
+      if (solicitudes.length > 0 && datosCombinados.length > solicitudes.length) {
+        const nueva = datosCombinados[0];
         lanzarNotificacion('📥 Nueva Solicitud', `${nueva.solicitante} (${nueva.area}): ${nueva.descripcion.substring(0, 50)}...`);
       }
       
-      // 🛡️ ACTUALIZAR SOLO SI HAY CAMBIOS REALES (comparación profunda)
-      const hayCambiosReales = JSON.stringify(solicitudes) !== JSON.stringify(datos);
+      // Solo actualizar si hay cambios reales
+      const hayCambiosReales = JSON.stringify(solicitudes) !== JSON.stringify(datosCombinados);
       if (hayCambiosReales) {
-        solicitudes = datos;
+        solicitudes = datosCombinados;
         
-        // Recargar la vista actual
         if (seccion) {
           if (seccion.id === 'misSolicitudes') cargarMisSolicitudes();
           if (seccion.id === 'bandejaProyectos') cargarBandejaProyectos();
@@ -2076,25 +2085,27 @@ async function editarObservacion(id, index) {
   if (!nuevoTexto || nuevoTexto.trim() === obs.texto) return;
 
   try {
-    // 1. Guardar en el servidor (esto YA no regresa hasta que D1 confirme)
+    // 1. Guardar en el servidor
     await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', { index, texto: nuevoTexto.trim() });
     
-    // 2. Actualizar la memoria local con el nuevo texto
+    // 2. Actualizar la memoria local al instante
     s.observaciones[index].texto = nuevoTexto.trim();
     s.observaciones[index].fecha = new Date().toISOString();
     
-    // 3. Guardar en el respaldo local (para que el auto-refresco no pise)
+    // 3. 🛡️ REGISTRAR LA EDICIÓN RECIENTE (clave para que el auto-refresco no la pise)
+    solicitudesEditadasRecientemente[id] = Date.now();
+    
+    // 4. Guardar respaldo local
     guardarRespaldoLocal();
     
-    // 4. Recargar la vista
+    // 5. Avisar y recargar
     alert('✅ Observación editada');
     
-    // ⚡ PAUSA CRÍTICA: Esperamos 500ms para que D1 termine de escribir en la réplica
     setTimeout(() => {
       if (typeof recargarVistaActual === 'function') {
         recargarVistaActual();
       }
-    }, 500);
+    }, 300);
     
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
