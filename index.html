@@ -1099,6 +1099,22 @@ function actualizarTextoBoton() {
 }
 
 function nuevaSolicitud() {
+  // 🛡️ VALIDACIÓN: Si el usuario no puede crear solicitudes, lo mandamos al Aula
+  const p = usuarioActivo?.permisos || [];
+  const puedeCrearSolicitud = p.includes('solicitudes') || p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes') || esCuentaMaestra();
+  
+  if (!puedeCrearSolicitud) {
+    // Si tiene permiso de ver el aula, lo mandamos ahí
+    if (p.includes('aula_ver')) {
+      mostrarSeccion('panelAula');
+    } else {
+      // Si no tiene ningún permiso, le mostramos un aviso
+      ocultarTodasSecciones();
+      document.getElementById('nuevaSolicitud').classList.add('hidden');
+    }
+    return;
+  }
+
   cancelarEdicionSol();
   mostrarSeccion('nuevaSolicitud');
   document.getElementById('nombreSolicitante').value = usuarioActivo?.nombre || '';
@@ -1111,7 +1127,7 @@ function nuevaSolicitud() {
   actualizarTextoBoton();
   document.getElementById('nuevaSolicitud').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-
+  
 function ocultarTodasSecciones() { document.querySelectorAll('main>section').forEach(s => s.classList.add('hidden')); }
 function mostrarSeccion(id, subpanel = 'solicitudes') {
   ocultarTodasSecciones();
