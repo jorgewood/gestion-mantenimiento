@@ -2066,7 +2066,6 @@ async function eliminarObservacion(id, index) {
 // Helper reutilizable para renderizar las observaciones en cualquier tarjeta
 function renderObservacionesHTML(s, p, esAdmin) {
   if (!s.observaciones || s.observaciones.length === 0) return '';
-
   let html = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
   s.observaciones.forEach((obs, index) => {
     const esAutor = obs.autor === usuarioActivo.nombre;
