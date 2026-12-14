@@ -2053,10 +2053,14 @@ async function agregarObservacion(id) {
     await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', { index, texto: nuevoTexto.trim() });
     await cargarDatosIniciales(); 
     alert('✅ Observación editada'); 
-    recargarVistaActual();
+    
+    // Forzar la recarga de la vista actual
+    if (typeof recargarVistaActual === 'function') {
+      recargarVistaActual();
+    }
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-
+  
 async function eliminarObservacion(id, index) {
   const s = solicitudes.find(x => x.id === id);
   if (!s || !s.observaciones[index]) return;
