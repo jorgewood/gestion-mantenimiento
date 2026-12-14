@@ -1058,43 +1058,53 @@ function iniciarAutoRefresco() {
     if (!usuarioActivo) return;
     const seccion = document.querySelector('main>section:not(.hidden)');
     if (seccion && seccion.id === 'nuevaSolicitud') return;
+    
     try {
       const datos = await apiRequest('/api/solicitudes');
-      if (solicitudes.length > 0 && datos.length > solicitudes.length) {
-        const nueva = datos[0];
-        lanzarNotificacion('📥 Nueva Solicitud', `${nueva.solicitante} (${nueva.area}): ${nueva.descripcion.substring(0, 50)}...`);
-      }
-            // 🛡️ No pisar si acabamos de editar (últimos 2 segundos)
+      
+      // ⏸️ PAUSA DE SEGURIDAD: Si hubo edición reciente, no pisar los datos
       const ahora = Date.now();
       const editadoHacePoco = solicitudes.some(s => {
-        if (!s.observaciones) return false;
+        if (!s.observaciones || !Array.isArray(s.observaciones)) return false;
         return s.observaciones.some(o => {
           if (!o.fecha) return false;
           const fechaObs = new Date(o.fecha).getTime();
-          return (ahora - fechaObs) < 2000; // editado en los últimos 2 segundos
+          return (ahora - fechaObs) < 5000; // últimos 5 segundos
         });
       });
       
       if (editadoHacePoco) {
-        console.log('⏸️ Auto-refresco pausado temporalmente para no pisar cambio reciente');
+        console.log('⏸️ Auto-refresco pausado: cambio reciente detectado');
         return;
       }
-
-      const huboCambios = JSON.stringify(solicitudes) !== JSON.stringify(datos);
-      if (huboCambios) solicitudes = datos;
+      
+      // Notificaciones de nuevas solicitudes (esto sí es seguro)
+      if (solicitudes.length > 0 && datos.length > solicitudes.length) {
+        const nueva = datos[0];
+        lanzarNotificacion('📥 Nueva Solicitud', `${nueva.solicitante} (${nueva.area}): ${nueva.descripcion.substring(0, 50)}...`);
+      }
+      
+      // 🛡️ ACTUALIZAR SOLO SI HAY CAMBIOS REALES (comparación profunda)
+      const hayCambiosReales = JSON.stringify(solicitudes) !== JSON.stringify(datos);
+      if (hayCambiosReales) {
+        solicitudes = datos;
+        
+        // Recargar la vista actual
+        if (seccion) {
+          if (seccion.id === 'misSolicitudes') cargarMisSolicitudes();
+          if (seccion.id === 'bandejaProyectos') cargarBandejaProyectos();
+          if (seccion.id === 'bandejaRedes') cargarBandejaRedes();
+          if (seccion.id === 'panelCoordinacion' && !document.getElementById('adminSolicitudes').classList.contains('hidden')) filtrarSolicitudesCoordinacion();
+          if (seccion.id === 'panelIncidencias') cargarIncidencias();
+        }
+      }
+      
       if (seccion && seccion.id === 'panelOrdenes') await cargarOrdenesSilencioso();
       if (seccion && seccion.id === 'panelCompras') await cargarComprasSilencioso();
-      if (huboCambios && seccion) {
-        if (seccion.id === 'misSolicitudes') cargarMisSolicitudes();
-        if (seccion.id === 'bandejaProyectos') cargarBandejaProyectos();
-        if (seccion.id === 'bandejaRedes') cargarBandejaRedes();
-        if (seccion.id === 'panelCoordinacion' && !document.getElementById('adminSolicitudes').classList.contains('hidden')) filtrarSolicitudesCoordinacion();
-        if (seccion.id === 'panelIncidencias') cargarIncidencias();
-      }
+      
     } catch (e) {}
   }, 15000);
 }
-
 function actualizarTextoBoton() {
   const btnTexto = document.getElementById('btnTextoGuardar');
   const btnIcono = document.getElementById('btnIconoGuardar');
