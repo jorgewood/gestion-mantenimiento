@@ -2035,7 +2035,7 @@ async function agregarObservacion(id) {
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
 
-  async function editarObservacion(id, index) {
+async function editarObservacion(id, index) {
   const s = solicitudes.find(x => x.id === id);
   if (!s || !s.observaciones[index]) return;
 
@@ -2050,14 +2050,24 @@ async function agregarObservacion(id) {
   if (!nuevoTexto || nuevoTexto.trim() === obs.texto) return;
 
   try {
+    // 1. Guardamos en la base de datos
     await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', { index, texto: nuevoTexto.trim() });
+    
+    // 2. Actualizamos el objeto local "solicitudes" al instante (sin esperar al servidor)
+    s.observaciones[index].texto = nuevoTexto.trim();
+    s.observaciones[index].fecha = new Date().toISOString();
+    
+    // 3. Damos un respiro y recargamos la vista
     await cargarDatosIniciales(); 
     alert('✅ Observación editada'); 
     
-    // 🛡️ FORZAR LA RECARGA DE LA VISTA
-    if (typeof recargarVistaActual === 'function') {
-      recargarVistaActual();
-    }
+    // 4. Redibujamos la tarjeta con los datos actualizados
+    setTimeout(() => {
+      if (typeof recargarVistaActual === 'function') {
+        recargarVistaActual();
+      }
+    }, 300); // 300 milisegundos de espera
+    
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
   
