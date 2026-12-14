@@ -2050,23 +2050,23 @@ async function editarObservacion(id, index) {
   if (!nuevoTexto || nuevoTexto.trim() === obs.texto) return;
 
   try {
-    // 1. Guardamos en la base de datos
+    // 1. Guardamos en el servidor
     await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', { index, texto: nuevoTexto.trim() });
     
-    // 2. Actualizamos el objeto local "solicitudes" al instante (sin esperar al servidor)
+    // 2. ACTUALIZAMOS LA MEMORIA LOCAL INMEDIATAMENTE (Esto es la clave)
     s.observaciones[index].texto = nuevoTexto.trim();
     s.observaciones[index].fecha = new Date().toISOString();
     
-    // 3. Damos un respiro y recargamos la vista
-    await cargarDatosIniciales(); 
-    alert('✅ Observación editada'); 
+    // 3. Guardamos el respaldo local con los datos nuevos
+    guardarRespaldoLocal();
     
-    // 4. Redibujamos la tarjeta con los datos actualizados
+    // 4. Recargamos la vista forzando un pequeño retraso
+    alert('✅ Observación editada'); 
     setTimeout(() => {
       if (typeof recargarVistaActual === 'function') {
         recargarVistaActual();
       }
-    }, 300); // 300 milisegundos de espera
+    }, 200);
     
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
