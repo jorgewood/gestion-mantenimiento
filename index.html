@@ -1036,6 +1036,8 @@ async function recuperarSesion() {
 }
 
 async function cargarDatosIniciales() {
+  // 🛡️ Limpiar la protección al iniciar sesión
+  solicitudesEditadasRecientemente = {};
   await sincronizarDatos();
   document.getElementById('numeroWhatsApp').value = numeroWhatsAppDestino;
   document.getElementById('numeroActualWhatsApp').textContent = numeroWhatsAppDestino || 'Sin configurar';
