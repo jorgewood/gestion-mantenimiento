@@ -2054,7 +2054,7 @@ async function agregarObservacion(id) {
     await cargarDatosIniciales(); 
     alert('✅ Observación editada'); 
     
-    // Forzar la recarga de la vista actual
+    // 🛡️ FORZAR LA RECARGA DE LA VISTA
     if (typeof recargarVistaActual === 'function') {
       recargarVistaActual();
     }
