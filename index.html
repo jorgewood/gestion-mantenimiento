@@ -1059,46 +1059,42 @@ function iniciarAutoRefresco() {
     if (!usuarioActivo) return;
     const seccion = document.querySelector('main>section:not(.hidden)');
     if (seccion && seccion.id === 'nuevaSolicitud') return;
-    
+
     try {
       const datos = await apiRequest('/api/solicitudes');
-      
-      // 🛡️ FILTRAR: No pisar solicitudes editadas en los últimos 30 segundos
+
+      // 🛡️ Identificar solicitudes protegidas (editadas en los últimos 30s)
       const ahora = Date.now();
       const hace30Seg = ahora - 30000;
-      
-      // Identificar IDs que NO debemos pisar
       const idsProtegidos = Object.entries(solicitudesEditadasRecientemente)
-        .filter(([id, timestamp]) => timestamp > hace30Seg)
+        .filter(([id, ts]) => ts > hace30Seg)
         .map(([id]) => parseInt(id));
-      
-      // Limpiar los que ya expiraron
+
+      // Limpiar expirados
       Object.keys(solicitudesEditadasRecientemente).forEach(id => {
         if (solicitudesEditadasRecientemente[id] <= hace30Seg) {
           delete solicitudesEditadasRecientemente[id];
         }
       });
-      
-      // 🔄 Para cada solicitud del servidor, si está protegida, conservar la versión local
+
+      // Combinar datos: respetar las solicitudes protegidas
       const datosCombinados = datos.map(srvSol => {
         if (idsProtegidos.includes(srvSol.id)) {
           const localSol = solicitudes.find(s => s.id === srvSol.id);
-          return localSol || srvSol; // Conservar la local si existe
+          return localSol || srvSol;
         }
         return srvSol;
       });
-      
-      // Notificaciones de nuevas solicitudes
+
+      // Notificación de nueva solicitud
       if (solicitudes.length > 0 && datosCombinados.length > solicitudes.length) {
         const nueva = datosCombinados[0];
         lanzarNotificacion('📥 Nueva Solicitud', `${nueva.solicitante} (${nueva.area}): ${nueva.descripcion.substring(0, 50)}...`);
       }
-      
-      // Solo actualizar si hay cambios reales
-      const hayCambiosReales = JSON.stringify(solicitudes) !== JSON.stringify(datosCombinados);
-      if (hayCambiosReales) {
+
+      const hayCambios = JSON.stringify(solicitudes) !== JSON.stringify(datosCombinados);
+      if (hayCambios) {
         solicitudes = datosCombinados;
-        
         if (seccion) {
           if (seccion.id === 'misSolicitudes') cargarMisSolicitudes();
           if (seccion.id === 'bandejaProyectos') cargarBandejaProyectos();
@@ -1107,10 +1103,9 @@ function iniciarAutoRefresco() {
           if (seccion.id === 'panelIncidencias') cargarIncidencias();
         }
       }
-      
+
       if (seccion && seccion.id === 'panelOrdenes') await cargarOrdenesSilencioso();
       if (seccion && seccion.id === 'panelCompras') await cargarComprasSilencioso();
-      
     } catch (e) {}
   }, 15000);
 }
@@ -1503,6 +1498,7 @@ async function cargarMisSolicitudes() {
 
   const p = usuarioActivo.permisos || [];
   const esSupervisorProyectos = p.includes('proyectos');
+  const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
 
   for (const s of mis) {
     let est = '', claseExtra = '', badge = '';
@@ -1528,34 +1524,12 @@ async function cargarMisSolicitudes() {
 
     let botonObservacionMis = `<button onclick="agregarObservacion(${s.id})" class="btn-observacion">📝 Observación</button>`;
 
-    let obsHTML = '';
-    if (s.observaciones && s.observaciones.length > 0) {
-      obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
-      s.observaciones.forEach((obs, index) => { 
-        const esAutor = obs.autor === usuarioActivo.nombre;
-        const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
-        const puedeEditar = esAutor || esAdmin;
-        
-        let botonesObs = puedeEditar 
-          ? `<div class="flex gap-1 ml-2">
-               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
-               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
-             </div>` : '';
-        obsHTML += `
-          <div class="observacion-item flex justify-between items-start">
-            <div>
-              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
-              <div class="obs-texto">${obs.texto}</div>
-            </div>
-            ${botonesObs}
-          </div>`; 
-      });
-      obsHTML += `</div>`;
-    }
+    // 🛡️ AHORA SE USA EL HELPER
+    const obsHTML = renderObservacionesHTML(s, p, esAdmin);
 
     let ordenesHTML = '';
     try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, false); } catch (e) {}
-    
+
     lista.innerHTML += `
       <div class="border rounded-lg p-4 bg-white shadow-sm ${claseExtra}">
         <div class="font-bold">${s.tipo === 'servicio' ? '🛠️ Servicio' : '📅 Evento'} — ${s.area}</div>
@@ -1670,8 +1644,7 @@ async function cargarBandejaProyectos() {
       botones += `<button onclick="enviarWhatsAppInteligente(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
     }
 
-    let obsHTML = '';
-    if (s.observaciones && s.observaciones.length > 0) {
+    let obsHTML = renderObservacionesHTML(s, p, esAdmin);
       obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
       s.observaciones.forEach((obs, index) => { 
         const esAutor = obs.autor === usuarioActivo.nombre;
@@ -1752,6 +1725,8 @@ async function cargarBandejaRedes() {
   });
   if (redes.length === 0) { lista.innerHTML = '<p class="text-gray-500">✅ Sin solicitudes con estos filtros.</p>'; return; }
 
+  const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
+
   for (const s of redes) {
     let etiqueta = '', colorFila = '', badge = '';
     if (s.estado === 'DESBLOQUEADA') { etiqueta = '🔓 Desbloqueada'; colorFila = 'bg-yellow-50'; badge = '<span class="badge-desbloqueado">🔓 DESBLOQUEADA</span>'; }
@@ -1789,33 +1764,12 @@ async function cargarBandejaRedes() {
       botones += `<button onclick="enviarWhatsAppInteligente(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
     }
 
-    let obsHTML = '';
-    if (s.observaciones && s.observaciones.length > 0) {
-      obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
-      s.observaciones.forEach((obs, index) => { 
-        const esAutor = obs.autor === usuarioActivo.nombre;
-        const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
-        const puedeEditar = esAutor || esAdmin;
-        let botonesObs = puedeEditar 
-          ? `<div class="flex gap-1 ml-2">
-               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
-               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
-             </div>` : '';
-        obsHTML += `
-          <div class="observacion-item flex justify-between items-start">
-            <div>
-              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
-              <div class="obs-texto">${obs.texto}</div>
-            </div>
-            ${botonesObs}
-          </div>`; 
-      });
-      obsHTML += `</div>`;
-    }
+    // 🛡️ AHORA SE USA EL HELPER
+    const obsHTML = renderObservacionesHTML(s, p, esAdmin);
 
     let ordenesHTML = '';
     try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, false); } catch (e) {}
-    
+
     lista.innerHTML += `
       <div class="border rounded-lg p-4 ${colorFila} shadow-sm">
         <div class="font-bold">${s.tipo === 'servicio' ? '🛠️ Servicio' : '📅 Evento'} — ${s.area}</div>
@@ -1905,8 +1859,7 @@ async function filtrarSolicitudesCoordinacion() {
     let btnGenerarOrden = (s.estado === 'APROBADA' && s.tipo === 'servicio' && esAdmin)
       ? `<button onclick="abrirModalOrden(${s.id})" class="bg-purple-600 text-white px-3 py-1 rounded text-sm">📋 Generar Orden</button>` : '';
 
-    let obsHTML = '';
-    if (s.observaciones && s.observaciones.length > 0) {
+    let obsHTML = renderObservacionesHTML(s, p, esAdmin);
       obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
       s.observaciones.forEach((obs, index) => { 
         const esAutor = obs.autor === usuarioActivo.nombre;
@@ -2055,24 +2008,37 @@ async function bloquearSolicitud(id) {
 }  
   
 // ============================================================
-// OBSERVACIONES
+// OBSERVACIONES (MÓDULO COMPLETO BLINDADO)
 // ============================================================
 async function agregarObservacion(id) {
+  const observacion = prompt('📝 Escribe tu observación para #' + id + ':');
+  if (!observacion || !observacion.trim()) return;
+
   const p = usuarioActivo.permisos || [];
-  const tienePermiso = p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes');
-  if (!tienePermiso) { alert('⚠️ Sin permiso'); return; }
-  const observacion = prompt('📝 Observación para #' + id + ':');
-  if (!observacion) return;
-  const rolEtiqueta = p.includes('mantenimiento') ? 'Mantenimiento' : (p.includes('redes') ? 'Redes' : 'Proyectos');
+  let rolEtiqueta = 'Solicitante';
+  if (p.includes('mantenimiento')) rolEtiqueta = 'Mantenimiento';
+  else if (p.includes('redes')) rolEtiqueta = 'Redes';
+  else if (p.includes('proyectos')) rolEtiqueta = 'Proyectos';
+
   try {
-    await apiRequest(`/api/solicitudes/${id}/observaciones`, 'POST', { autor: usuarioActivo.nombre, rol: rolEtiqueta, texto: observacion.trim() });
-    await cargarDatosIniciales(); alert('✅ Observación agregada'); recargarVistaActual();
+    await apiRequest(`/api/solicitudes/${id}/observaciones`, 'POST', {
+      autor: usuarioActivo.nombre,
+      rol: rolEtiqueta,
+      texto: observacion.trim()
+    });
+
+    // Proteger esta solicitud contra el auto-refresco por 30s
+    solicitudesEditadasRecientemente[id] = Date.now();
+
+    await cargarDatosIniciales();
+    alert('✅ Observación agregada');
+    recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
 
 async function editarObservacion(id, index) {
   const s = solicitudes.find(x => x.id === id);
-  if (!s || !s.observaciones[index]) return;
+  if (!s || !s.observaciones[index]) { alert('⚠️ No se encontró la observación.'); return; }
 
   const obs = s.observaciones[index];
   const esAutor = obs.autor === usuarioActivo.nombre;
@@ -2085,34 +2051,34 @@ async function editarObservacion(id, index) {
   if (!nuevoTexto || nuevoTexto.trim() === obs.texto) return;
 
   try {
-    // 1. Guardar en el servidor
-    await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', { index, texto: nuevoTexto.trim() });
-    
-    // 2. Actualizar la memoria local al instante
+    // 1. Guardar en el servidor (espera confirmación)
+    await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', {
+      index,
+      texto: nuevoTexto.trim()
+    });
+
+    // 2. Actualizar memoria local inmediatamente (evita parpadeo)
     s.observaciones[index].texto = nuevoTexto.trim();
     s.observaciones[index].fecha = new Date().toISOString();
-    
-    // 3. 🛡️ REGISTRAR LA EDICIÓN RECIENTE (clave para que el auto-refresco no la pise)
+
+    // 3. Proteger contra auto-refresco por 30s
     solicitudesEditadasRecientemente[id] = Date.now();
-    
+
     // 4. Guardar respaldo local
     guardarRespaldoLocal();
-    
-    // 5. Avisar y recargar
+
+    // 5. Refrescar solo la vista (no todo)
     alert('✅ Observación editada');
-    
     setTimeout(() => {
-      if (typeof recargarVistaActual === 'function') {
-        recargarVistaActual();
-      }
+      if (typeof recargarVistaActual === 'function') recargarVistaActual();
     }, 300);
-    
+
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
-  
+
 async function eliminarObservacion(id, index) {
   const s = solicitudes.find(x => x.id === id);
-  if (!s || !s.observaciones[index]) return;
+  if (!s || !s.observaciones[index]) { alert('⚠️ No se encontró la observación.'); return; }
 
   const obs = s.observaciones[index];
   const esAutor = obs.autor === usuarioActivo.nombre;
@@ -2124,12 +2090,45 @@ async function eliminarObservacion(id, index) {
 
   try {
     await apiRequest(`/api/solicitudes/${id}/observaciones`, 'DELETE', { index });
-    await cargarDatosIniciales(); 
-    alert('🗑️ Observación eliminada'); 
+
+    // Proteger contra auto-refresco
+    solicitudesEditadasRecientemente[id] = Date.now();
+
+    await cargarDatosIniciales();
+    alert('🗑️ Observación eliminada');
     recargarVistaActual();
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
 
+// Helper reutilizable para renderizar las observaciones en cualquier tarjeta
+function renderObservacionesHTML(s, p, esAdmin) {
+  if (!s.observaciones || s.observaciones.length === 0) return '';
+
+  let html = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
+  s.observaciones.forEach((obs, index) => {
+    const esAutor = obs.autor === usuarioActivo.nombre;
+    const puedeEditar = esAutor || esAdmin || esCuentaMaestra();
+
+    const botones = puedeEditar
+      ? `<div class="flex gap-1 ml-2">
+           <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
+           <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
+         </div>`
+      : '';
+
+    html += `
+      <div class="observacion-item flex justify-between items-start">
+        <div>
+          <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
+          <div class="obs-texto">${obs.texto}</div>
+        </div>
+        ${botones}
+      </div>`;
+  });
+  html += `</div>`;
+  return html;
+}
+  
 // ============================================================
 // WHATSAPP
 // ============================================================
@@ -3202,13 +3201,11 @@ function imprimirSolicitud(id) {
 }
 function generarHTMLSolicitud(s) {
   const deptos = (Array.isArray(s.departamentos) ? s.departamentos : ['mantenimiento']).join(' + ');
-  
   const estaConcluida = (s.estado === 'CONCLUIDO' || s.estado === 'CONCLUIDO_DIRECTO' || s.estado === 'EVENTO_CONCLUIDO');
   const firmaMantenimiento = estaConcluida ? nombreTitular() : '&nbsp;';
   const estaAutorizada = (s.estado !== 'PENDIENTE_PROYECTOS' && s.estado !== 'RECHAZADA' && s.autorizadoPor);
   const firmaAutorizo = estaAutorizada ? s.autorizadoPor : '&nbsp;';
 
-  // 🛡️ ESTE ES EL BLOQUE QUE DEBE ESTAR (Impresión de observaciones)
   let obsPrint = '';
   if (s.observaciones && s.observaciones.length > 0) {
     obsPrint = `
@@ -3236,9 +3233,7 @@ function generarHTMLSolicitud(s) {
         <tr><td>Lugar</td><td>${s.lugarEvento || '—'}</td></tr>` : ''}
       <tr><td>Estado</td><td>${s.estado}</td></tr>
       <tr><td>Descripción</td><td class="descripcion-celda">${s.descripcion}</td></tr>
-      
-      ${obsPrint} <!-- 🛡️ AQUÍ SE IMPRIMEN LAS OBSERVACIONES -->
-
+      ${obsPrint}
     </table>
     <div class="firmas">
       <div class="firma-item"><div class="firma-nombre">${s.solicitante}</div><div class="linea"></div><div class="firma-cargo">Solicitante</div></div>
