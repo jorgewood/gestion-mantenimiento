@@ -1064,6 +1064,22 @@ function iniciarAutoRefresco() {
         const nueva = datos[0];
         lanzarNotificacion('📥 Nueva Solicitud', `${nueva.solicitante} (${nueva.area}): ${nueva.descripcion.substring(0, 50)}...`);
       }
+            // 🛡️ No pisar si acabamos de editar (últimos 2 segundos)
+      const ahora = Date.now();
+      const editadoHacePoco = solicitudes.some(s => {
+        if (!s.observaciones) return false;
+        return s.observaciones.some(o => {
+          if (!o.fecha) return false;
+          const fechaObs = new Date(o.fecha).getTime();
+          return (ahora - fechaObs) < 2000; // editado en los últimos 2 segundos
+        });
+      });
+      
+      if (editadoHacePoco) {
+        console.log('⏸️ Auto-refresco pausado temporalmente para no pisar cambio reciente');
+        return;
+      }
+
       const huboCambios = JSON.stringify(solicitudes) !== JSON.stringify(datos);
       if (huboCambios) solicitudes = datos;
       if (seccion && seccion.id === 'panelOrdenes') await cargarOrdenesSilencioso();
@@ -2050,23 +2066,25 @@ async function editarObservacion(id, index) {
   if (!nuevoTexto || nuevoTexto.trim() === obs.texto) return;
 
   try {
-    // 1. Guardamos en el servidor
+    // 1. Guardar en el servidor (esto YA no regresa hasta que D1 confirme)
     await apiRequest(`/api/solicitudes/${id}/observaciones`, 'PUT', { index, texto: nuevoTexto.trim() });
     
-    // 2. ACTUALIZAMOS LA MEMORIA LOCAL INMEDIATAMENTE (Esto es la clave)
+    // 2. Actualizar la memoria local con el nuevo texto
     s.observaciones[index].texto = nuevoTexto.trim();
     s.observaciones[index].fecha = new Date().toISOString();
     
-    // 3. Guardamos el respaldo local con los datos nuevos
+    // 3. Guardar en el respaldo local (para que el auto-refresco no pise)
     guardarRespaldoLocal();
     
-    // 4. Recargamos la vista forzando un pequeño retraso
-    alert('✅ Observación editada'); 
+    // 4. Recargar la vista
+    alert('✅ Observación editada');
+    
+    // ⚡ PAUSA CRÍTICA: Esperamos 500ms para que D1 termine de escribir en la réplica
     setTimeout(() => {
       if (typeof recargarVistaActual === 'function') {
         recargarVistaActual();
       }
-    }, 200);
+    }, 500);
     
   } catch (e) { alert('❌ Error: ' + e.message); }
 }
