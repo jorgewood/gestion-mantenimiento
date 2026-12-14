@@ -194,7 +194,7 @@
 </div>
 
 <nav id="menuNavegacion" class="hidden bg-white shadow px-4 py-2 flex gap-2 flex-wrap sticky top-[52px] z-30">
-  <button onclick="nuevaSolicitud()" class="bg-colegio-azul text-white px-3 py-2 rounded text-sm">📝 Nueva Solicitud</button>
+  <button id="btnNuevaSolicitud" onclick="nuevaSolicitud()" class="bg-colegio-azul text-white px-3 py-2 rounded text-sm">📝 Nueva Solicitud</button>
   <button id="navSolicitudes" onclick="mostrarSeccion('misSolicitudes')" class="bg-gray-100 px-3 py-2 rounded text-sm">📋 Mis Solicitudes</button>
   <button id="btnProyectos" onclick="mostrarSeccion('bandejaProyectos')" class="bg-orange-100 px-3 py-2 rounded text-sm">📁 Proyectos Generales</button>
   <button id="btnRedes" onclick="mostrarSeccion('bandejaRedes')" class="bg-cyan-100 px-3 py-2 rounded text-sm">🌐 Redes</button>
@@ -404,6 +404,7 @@
             <label><input type="checkbox" class="permiso-checkbox" value="secciones"> Secciones</label>
             <label><input type="checkbox" class="permiso-checkbox" value="proveedores"> Proveedores</label>
             <label><input type="checkbox" class="permiso-checkbox" value="configuracion"> Configuración</label>
+            <label><input type="checkbox" class="permiso-checkbox" value="aula_ver"> Ver Calendario Aula</label>
           </div>
         </div>
         <div class="flex gap-2">
@@ -605,7 +606,7 @@
     <h2 class="text-xl font-bold mb-3 text-teal-700">🏫 Aula Santa Teresa - Reservas</h2>
     
     <!-- Formulario de Reserva -->
-    <div class="bg-white rounded shadow p-4 mb-4">
+    <div id="formularioReservaAula" class="bg-white rounded shadow p-4 mb-4">
       <h3 class="font-bold mb-3 text-gray-700">📅 Apartar Horario</h3>
       <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
         <div>
@@ -985,16 +986,32 @@ function aplicarPermisosUI() {
   if (esCuentaMaestra()) badge.classList.remove('hidden');
   else badge.classList.add('hidden');
 
+  const p = usuarioActivo.permisos || [];
+
+  const puedeCrearSolicitud = p.includes('solicitudes') || p.includes('proyectos') || p.includes('mantenimiento') || p.includes('redes') || esCuentaMaestra();
+  
+  document.getElementById('btnNuevaSolicitud').classList.toggle('hidden', !puedeCrearSolicitud);
   document.getElementById('navSolicitudes').classList.add('hidden');
   document.getElementById('btnProyectos').classList.add('hidden');
   document.getElementById('btnRedes').classList.add('hidden');
   document.getElementById('navMantenimiento').classList.add('hidden');
-  const p = usuarioActivo.permisos || [];
+
   if (p.includes('solicitudes')) document.getElementById('navSolicitudes').classList.remove('hidden');
   if (p.includes('proyectos')) document.getElementById('btnProyectos').classList.remove('hidden');
   if (p.includes('redes')) document.getElementById('btnRedes').classList.remove('hidden');
+
+  const btnAula = document.getElementById('btnAula');
+  if (btnAula) {
+    if (p.includes('aula_ver') || puedeCrearSolicitud) {
+      btnAula.classList.remove('hidden');
+    } else {
+      btnAula.classList.add('hidden');
+    }
+  }
+
   const permisosMant = ['mantenimiento','empleados','ordenes','incidencias','compras','secciones','proveedores','configuracion'];
   if (permisosMant.some(x => p.includes(x))) document.getElementById('navMantenimiento').classList.remove('hidden');
+  
   document.querySelectorAll('#subMenuMantenimiento > button').forEach(btn => {
     const perm = btn.getAttribute('data-perm');
     if (!perm) { btn.classList.remove('hidden'); return; }
@@ -1002,7 +1019,7 @@ function aplicarPermisosUI() {
     else btn.classList.add('hidden');
   });
 }
-
+  
 async function recuperarSesion() {
   const guardado = localStorage.getItem('usuarioActivo');
   if (guardado) {
@@ -1117,7 +1134,16 @@ function mostrarSeccion(id, subpanel = 'solicitudes') {
   else if (id === 'panelOrdenes') cargarOrdenes();
   else if (id === 'panelIncidencias') cargarIncidencias();
   else if (id === 'panelCompras') { cargarCompras(); cargarProveedores(); }
-  else if (id === 'panelAula') cargarReservasAula();
+  else if (id === 'panelAula') {
+  const p = usuarioActivo.permisos || [];
+  const puedeReservar = p.includes('mantenimiento') || p.includes('proyectos') || p.includes('redes') || usuarioActivo.esMaestra;
+  const formAula = document.getElementById('formularioReservaAula');
+  if (formAula) {
+    if (puedeReservar) formAula.classList.remove('hidden');
+    else formAula.classList.add('hidden');
+  }
+  cargarReservasAula();
+}
   else if (id === 'panelSecciones') cargarListaSecciones();
   else if (id === 'panelProveedores') cargarListaProveedores();
 }
