@@ -1644,29 +1644,9 @@ async function cargarBandejaProyectos() {
       botones += `<button onclick="enviarWhatsAppInteligente(${s.id})" class="btn-whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
     }
 
-    let obsHTML = renderObservacionesHTML(s, p, esAdmin);
-      obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
-      s.observaciones.forEach((obs, index) => { 
-        const esAutor = obs.autor === usuarioActivo.nombre;
-        const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
-        const puedeEditar = esAutor || esAdmin;
-        let botonesObs = puedeEditar 
-          ? `<div class="flex gap-1 ml-2">
-               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
-               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
-             </div>` : '';
-        obsHTML += `
-          <div class="observacion-item flex justify-between items-start">
-            <div>
-              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
-              <div class="obs-texto">${obs.texto}</div>
-            </div>
-            ${botonesObs}
-          </div>`; 
-      });
-      obsHTML += `</div>`;
-    }
-
+    const esAdmin = p.includes('mantenimiento') || usuarioActivo.esMaestra;
+    const obsHTML = renderObservacionesHTML(s, p, esAdmin);
+    
     let ordenesHTML = '';
     try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, false); } catch (e) {}
 
@@ -1859,28 +1839,7 @@ async function filtrarSolicitudesCoordinacion() {
     let btnGenerarOrden = (s.estado === 'APROBADA' && s.tipo === 'servicio' && esAdmin)
       ? `<button onclick="abrirModalOrden(${s.id})" class="bg-purple-600 text-white px-3 py-1 rounded text-sm">📋 Generar Orden</button>` : '';
 
-    let obsHTML = renderObservacionesHTML(s, p, esAdmin);
-      obsHTML = `<div class="mt-2"><span class="font-semibold text-sm">📝 Observaciones:</span>`;
-      s.observaciones.forEach((obs, index) => { 
-        const esAutor = obs.autor === usuarioActivo.nombre;
-        const puedeEditar = esAutor || esAdmin || esCuentaMaestra();
-        let botonesObs = puedeEditar 
-          ? `<div class="flex gap-1 ml-2">
-               <button onclick="editarObservacion(${s.id}, ${index})" class="text-blue-600 hover:text-blue-800 text-xs" title="Editar">✏️</button>
-               <button onclick="eliminarObservacion(${s.id}, ${index})" class="text-red-600 hover:text-red-800 text-xs" title="Eliminar">🗑️</button>
-             </div>` 
-          : '';
-        obsHTML += `
-          <div class="observacion-item flex justify-between items-start">
-            <div>
-              <div class="obs-autor">${obs.autor} (${obs.rol}) <span class="obs-fecha">- ${formatearFechaLocal(obs.fecha)}</span></div>
-              <div class="obs-texto">${obs.texto}</div>
-            </div>
-            ${botonesObs}
-          </div>`; 
-      });
-      obsHTML += `</div>`;
-    }
+    const obsHTML = renderObservacionesHTML(s, p, esAdmin);
 
     let ordenesHTML = '';
     try { ordenesHTML = renderOrdenesHijasHTML(await cargarOrdenesHijas(s.id), s.estado, true); } catch (e) {}
