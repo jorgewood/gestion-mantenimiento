@@ -1061,37 +1061,39 @@ function iniciarAutoRefresco() {
     if (seccion && seccion.id === 'nuevaSolicitud') return;
 
     try {
-      const datos = await apiRequest('/api/solicitudes');
-
-      // 🛡️ Identificar solicitudes protegidas (editadas en los últimos 30s)
+      const datosServidor = await apiRequest('/api/solicitudes');
+      
+      // 🛡️ PROTECCIÓN: Identificar IDs de solicitudes con ediciones recientes (últimos 60 segundos)
       const ahora = Date.now();
-      const hace30Seg = ahora - 30000;
-      const idsProtegidos = Object.entries(solicitudesEditadasRecientemente)
-        .filter(([id, ts]) => ts > hace30Seg)
+      const hace60Seg = ahora - 60000;
+      const idsProtegidos = Object.entries(solicitudesEditadasRecientemente || {})
+        .filter(([id, ts]) => ts > hace60Seg)
         .map(([id]) => parseInt(id));
-
-      // Limpiar expirados
-      Object.keys(solicitudesEditadasRecientemente).forEach(id => {
-        if (solicitudesEditadasRecientemente[id] <= hace30Seg) {
+      
+      // Limpiar los que ya expiraron
+      Object.keys(solicitudesEditadasRecientemente || {}).forEach(id => {
+        if (solicitudesEditadasRecientemente[id] <= hace60Seg) {
           delete solicitudesEditadasRecientemente[id];
         }
       });
-
-      // Combinar datos: respetar las solicitudes protegidas
-      const datosCombinados = datos.map(srvSol => {
+      
+      // 🔄 Combinar datos: para las protegidas, conservar la versión LOCAL
+      // para las demás, usar la del SERVIDOR
+      const datosCombinados = datosServidor.map(srvSol => {
         if (idsProtegidos.includes(srvSol.id)) {
           const localSol = solicitudes.find(s => s.id === srvSol.id);
-          return localSol || srvSol;
+          return localSol || srvSol; // Conservar la versión local si existe
         }
         return srvSol;
       });
-
-      // Notificación de nueva solicitud
+      
+      // Notificación de nuevas solicitudes
       if (solicitudes.length > 0 && datosCombinados.length > solicitudes.length) {
         const nueva = datosCombinados[0];
         lanzarNotificacion('📥 Nueva Solicitud', `${nueva.solicitante} (${nueva.area}): ${nueva.descripcion.substring(0, 50)}...`);
       }
-
+      
+      // Solo actualizar si hay cambios reales
       const hayCambios = JSON.stringify(solicitudes) !== JSON.stringify(datosCombinados);
       if (hayCambios) {
         solicitudes = datosCombinados;
@@ -1103,7 +1105,7 @@ function iniciarAutoRefresco() {
           if (seccion.id === 'panelIncidencias') cargarIncidencias();
         }
       }
-
+      
       if (seccion && seccion.id === 'panelOrdenes') await cargarOrdenesSilencioso();
       if (seccion && seccion.id === 'panelCompras') await cargarComprasSilencioso();
     } catch (e) {}
