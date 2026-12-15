@@ -941,7 +941,16 @@ async function sincronizarDatos() {
   try {
     mostrarEstado('🔄 Sincronizando...', 'saving');
     solicitudes = await apiRequest('/api/solicitudes');
-    usuarios = await apiRequest('/api/usuarios');
+
+    // Solo pedir usuarios si es admin o cuenta maestra
+    const p = usuarioActivo?.permisos || [];
+    const esAdmin = usuarioActivo?.esMaestra || p.includes('configuracion');
+    if (esAdmin) {
+      usuarios = await apiRequest('/api/usuarios');
+    } else {
+      usuarios = {}; // No necesita la lista completa
+    }
+
     const config = await apiRequest('/api/configuracion');
     numeroWhatsAppDestino = config.numeroWhatsApp || '';
     numeroWhatsAppRedes = config.numeroWhatsAppRedes || '';
