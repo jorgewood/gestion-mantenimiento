@@ -904,9 +904,25 @@ function mostrarEstado(mensaje, tipo) {
 }
 async function apiRequest(endpoint, method = 'GET', data = null) {
   try {
-    const options = { method, headers: { 'Content-Type': 'application/json' } };
+    const token = localStorage.getItem('token');
+    const options = {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+      }
+    };
     if (data) options.body = JSON.stringify(data);
     const response = await fetch(`${API_URL}${endpoint}`, options);
+
+    if (response.status === 401) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('usuarioActivo');
+      alert('⚠️ Sesión expirada. Vuelve a iniciar sesión.');
+      location.reload();
+      throw new Error('No autorizado');
+    }
+
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.error || 'Error en la petición');
@@ -917,7 +933,7 @@ async function apiRequest(endpoint, method = 'GET', data = null) {
     throw error;
   }
 }
-
+  
 async function sincronizarDatos() {
   try {
     mostrarEstado('🔄 Sincronizando...', 'saving');
@@ -962,6 +978,7 @@ async function iniciarSesion() {
   try {
     const data = await apiRequest('/api/login', 'POST', { usuario: user, password: pass });
     if (data.success) {
+      localStorage.setItem('token', data.token);
       usuarioActivo = { id: user, nombre: data.nombre, rol: data.rol, permisos: data.permisos || [], esMaestra: data.esMaestra === true };
       localStorage.setItem('usuarioActivo', JSON.stringify(usuarioActivo));
       aplicarPermisosUI();
@@ -973,7 +990,11 @@ async function iniciarSesion() {
     } else { alert('❌ Usuario o contraseña incorrectos'); }
   } catch (e) { alert('❌ Error al conectar con el servidor.'); }
 }
-function cerrarSesion() { localStorage.removeItem('usuarioActivo'); location.reload(); }
+function cerrarSesion() {
+  localStorage.removeItem('token');
+  localStorage.removeItem('usuarioActivo');
+  location.reload();
+}
 
 // ============================================================
 // PERMISOS UI
@@ -1023,18 +1044,32 @@ function aplicarPermisosUI() {
   
 async function recuperarSesion() {
   const guardado = localStorage.getItem('usuarioActivo');
-  if (guardado) {
+  const token = localStorage.getItem('token');
+
+  if (guardado && token) {
     usuarioActivo = JSON.parse(guardado);
     if (usuarioActivo.esMaestra === undefined) usuarioActivo.esMaestra = false;
-    aplicarPermisosUI();
-    await cargarDatosIniciales();
-    await cargarSecciones();
-    actualizarTextoBoton();
-    nuevaSolicitud();
-    iniciarAutoRefresco();
+
+    try {
+      const me = await apiRequest('/api/me');
+      if (me && me.success) {
+        aplicarPermisosUI();
+        await cargarDatosIniciales();
+        await cargarSecciones();
+        actualizarTextoBoton();
+        nuevaSolicitud();
+        iniciarAutoRefresco();
+        return;
+      }
+    } catch (e) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('usuarioActivo');
+      location.reload();
+      return;
+    }
   }
 }
-
+  
 async function cargarDatosIniciales() {
   // 🛡️ Limpiar la protección al iniciar sesión
   solicitudesEditadasRecientemente = {};
