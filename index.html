@@ -1000,7 +1000,7 @@ async function iniciarSesion() {
       nuevaSolicitud();
       iniciarAutoRefresco();
     } else { alert('❌ Usuario o contraseña incorrectos'); }
-  } catch (e) { alert('❌ Error al conectar con el servidor.'); }
+  } catch (e) { alert('❌ ' + (e.message || 'Error al conectar con el servidor.')); }
 }
 function cerrarSesion() {
   localStorage.removeItem('token');
