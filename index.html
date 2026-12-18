@@ -817,13 +817,33 @@ function obtenerHorarioDelDia(empleado, fechaStr) {
 }
 function calcularDuracionPermiso(incidencia, empleado) {
   const tipo = incidencia.tipo;
+
   if (tipo === 'Vacaciones' || tipo === 'Permiso por días' || tipo === 'Incapacidad') {
     if (!incidencia.fecha_inicio || !incidencia.fecha_fin) return { minutos: 0, texto: 'Sin fechas' };
-    const inicio = new Date(incidencia.fecha_inicio);
-    const fin = new Date(incidencia.fecha_fin);
-    const dias = Math.floor((fin - inicio) / (1000 * 60 * 60 * 24)) + 1;
+
+    // Parsear como fecha LOCAL para evitar desfase por UTC
+    const [iy, im, id] = incidencia.fecha_inicio.split('-').map(Number);
+    const [fy, fm, fd] = incidencia.fecha_fin.split('-').map(Number);
+    const inicio = new Date(iy, im - 1, id);
+    const fin = new Date(fy, fm - 1, fd);
+
+    let dias = 0;
+
+    if (tipo === 'Incapacidad') {
+      // Días naturales (incluye domingos)
+      dias = Math.floor((fin - inicio) / (1000 * 60 * 60 * 24)) + 1;
+    } else {
+      // Vacaciones y Permiso por días: solo lunes a sábado (excluye domingos)
+      const d = new Date(inicio);
+      while (d <= fin) {
+        if (d.getDay() !== 0) dias++; // 0 = domingo
+        d.setDate(d.getDate() + 1);
+      }
+    }
+
     return { minutos: 0, texto: `${dias} día(s)` };
   }
+
   if (tipo === 'Permiso por horas' && empleado) {
     const horario = obtenerHorarioDelDia(empleado, incidencia.fecha);
     if (!horario) return { minutos: 0, texto: 'Día no laboral' };
@@ -835,9 +855,10 @@ function calcularDuracionPermiso(incidencia, empleado) {
     if (minutos < 0) minutos = 0;
     return { minutos, texto: formatearDuracion(minutos) };
   }
+
   return { minutos: 0, texto: '—' };
 }
-
+  
 function toggleMenu(id) {
   document.querySelectorAll('nav .absolute').forEach(el => { if (el.id !== id) el.classList.add('hidden'); });
   document.getElementById(id).classList.toggle('hidden');
